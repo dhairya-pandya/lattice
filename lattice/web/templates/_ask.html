@@ -1,18 +1,18 @@
 <div class="result">
-  <p class="answer">{{ a.text }}</p>
-  {% if a.paths %}
-  <h4>Graph paths <span class="muted">(highlighted)</span></h4>
-  <ul class="paths">
-    {% for p in a.paths[:12] %}<li><code>{{ p.src.name }}</code> <span class="rel">{{ p.rel }}</span> <code>{{ p.dst.name }}</code></li>{% endfor %}
-  </ul>{% endif %}
+  {{ a.text | rich }}
   {% if a.citations %}
   <h4>Sources</h4>
-  <ul class="cites">
-    {% for c in a.citations[:8] %}<li><b>{{ c.doc }}</b>{% if c.quote %}<q>{{ c.quote }}</q>{% endif %}</li>{% endfor %}
-  </ul>{% endif %}
+  <ol class="cites">
+    {% for c in a.citations[:12] %}<li id="cite-{{ loop.index }}"><span class="doc">{{ c.doc }}</span>{% if c.quote %}<q>{{ c.quote }}</q>{% endif %}</li>{% endfor %}
+  </ol>{% endif %}
+  {% if a.paths %}
+  <details class="paths"><summary>{{ a.paths|length }} graph edge{{ 's' if a.paths|length != 1 }} highlighted</summary>
+    <ul>{% for p in a.paths[:20] %}<li><code>{{ p.src.name }}</code> <span class="rel">{{ p.rel }}</span> <code>{{ p.dst.name }}</code></li>{% endfor %}</ul>
+  </details>{% endif %}
   {% if a.tool_calls %}
-  <details><summary>{{ a.tool_calls|length }} tool call{{ 's' if a.tool_calls|length != 1 }} and Cypher</summary>
-    {% for t in a.tool_calls %}<p class="muted"><b>{{ t.name }}</b> {{ t.args }}</p>{% for c in t.cypher %}<pre>{{ c }}</pre>{% endfor %}{% endfor %}
+  <details class="cypher"><summary>Tools used and Cypher <span class="muted">({{ a.tool_calls|length }} call{{ 's' if a.tool_calls|length != 1 }}, {{ a.tool_calls | map(attribute='cypher') | map('length') | sum }} queries)</span></summary>
+    {% for t in a.tool_calls %}<div class="toolcall"><b>{{ t.name }}</b><code>{{ t.args | tojson }}</code></div>
+    {% for c in t.cypher %}<pre>{{ c }}</pre>{% endfor %}{% endfor %}
   </details>{% endif %}
   <script type="application/json" class="hl">{{ a.paths | tojson }}</script>
 </div>

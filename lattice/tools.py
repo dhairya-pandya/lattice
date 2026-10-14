@@ -80,16 +80,22 @@ class Tools:
         q = (f"MATCH (t) WHERE any(l IN labels(t) WHERE l IN ['Project','Client','File','Team','Decision','Task','Commitment']) "
              f"AND any(term IN $terms WHERE toLower({NAME.format(v='t')}) CONTAINS term) "
              f"MATCH (p:Person)-[r:{rels}]->(t) "
-             f"RETURN p.key, p.name, type(r), coalesce(r.commits, 1), labels(t)[0], t.key, {NAME.format(v='t')}")
+             f"RETURN p.key, p.name, type(r), coalesce(r.commits, 1), labels(t)[0], t.key, {NAME.format(v='t')}, "
+             f"r.source, r.quote")
         rows = self._run(log, q, terms=[t] if t else [])
         if not rows and len(words) > 1:
             rows = self._run(log, q, terms=words)
         people: dict[str, dict] = {}
         paths = []
-        for pk, pn, rel, w, tl, tk, tn in rows:
+        for pk, pn, rel, w, tl, tk, tn, src, quote in rows:
             e = people.setdefault(pk, {"person": pn, "key": pk, "score": 0, "evidence": []})
             e["score"] += WHO_WEIGHTS[rel] * (w if rel == "AUTHORED" else 1)
-            e["evidence"].append({"rel": rel, "target": tn, "label": tl})
+            ev = {"rel": rel, "target": tn, "label": tl}
+            if rel == "AUTHORED":
+                ev["commits"] = w
+            if src:
+                ev.update(doc=src, quote=quote or "")
+            e["evidence"].append(ev)
             paths.append(edge_ref(node_ref("Person", pk, pn), rel, node_ref(tl, tk, tn)))
         ranked = sorted(people.values(), key=lambda e: (-e["score"], e["person"]))[:limit]
         keep = {e["key"] for e in ranked}
@@ -153,9 +159,9 @@ class Tools:
                 paths.append(edge_ref(node_ref(nl, a, an), rel, node_ref(nl, b, bn)))
         if lbl == "File":
             q = ("MATCH (p:Person)-[r:AUTHORED|CODEOWNER]->(f:File {key: $k}) "
-                 "RETURN p.key, p.name, type(r), coalesce(r.commits, 0) AS c ORDER BY c DESC")
-            for pk, pn, rel, c in self._run(log, q, k=key):
-                res["people"].append({"person": pn, "rel": rel, "commits": c})
+                 "RETURN p.key, p.name, type(r), coalesce(r.commits, 0) AS c, r.source ORDER BY c DESC")
+            for pk, pn, rel, c, src in self._run(log, q, k=key):
+                res["people"].append({"person": pn, "rel": rel, "commits": c, **({"source": src} if src else {})})
                 paths.append(edge_ref(node_ref("Person", pk, pn), rel, e))
         if lbl == "Project":
             q = ("MATCH (x:Project {key: $k}) OPTIONAL MATCH (d:Project)-[:DEPENDS_ON*0..4]->(x) "
@@ -172,10 +178,11 @@ class Tools:
                 paths.append(edge_ref(node_ref("Project", pk, pn), "FOR_CLIENT", e))
         if client_keys:
             q = ("MATCH (c:Commitment)-[:PROMISED_TO]->(cl:Client) WHERE cl.key IN $ks AND c.status = 'open' "
-                 "OPTIONAL MATCH (p:Person)-[:RESPONSIBLE]->(c) RETURN c.key, c.summary, c.due, cl.key, cl.name, p.key, p.name "
-                 "ORDER BY c.due")
-            for ck, cs, due, clk, cln, pk, pn in self._run(log, q, ks=list(client_keys)):
-                res["open_commitments"].append({"commitment": cs, "due": due, "client": cln, "owner": pn})
+                 "OPTIONAL MATCH (p:Person)-[rr:RESPONSIBLE]->(c) RETURN c.key, c.summary, c.due, cl.key, cl.name, p.key, p.name, "
+                 "rr.source, rr.quote ORDER BY c.due")
+            for ck, cs, due, clk, cln, pk, pn, src, quote in self._run(log, q, ks=list(client_keys)):
+                res["open_commitments"].append({"commitment": cs, "due": due, "client": cln, "owner": pn,
+                                                **({"doc": src, "quote": quote or ""} if src else {})})
                 paths.append(edge_ref(node_ref("Commitment", ck, cs), "PROMISED_TO", node_ref("Client", clk, cln)))
         if lbl in ("Person", "Team"):
             q = (f"MATCH (x {{key: $k}})-[r]-(o) WHERE NOT type(r) IN ['MENTIONS','FROM_DOC','CONCERNS'] "
@@ -228,13 +235,14 @@ class Tools:
         rows = self._run(log, q, k=k)
         res["sole_codeowner_files"] = [r[1] for r in rows]
         edges(rows, "CODEOWNER", "File")
-        q = ("MATCH (p:Person {key: $k})-[:RESPONSIBLE]->(c:Commitment) WHERE c.status = 'open' "
+        q = ("MATCH (p:Person {key: $k})-[rr:RESPONSIBLE]->(c:Commitment) WHERE c.status = 'open' "
              "OPTIONAL MATCH (o:Person)-[:RESPONSIBLE]->(c) WHERE o <> p "
              "OPTIONAL MATCH (c)-[:PROMISED_TO]->(cl:Client) "
-             "WITH c, cl, count(o) AS others RETURN c.key, c.summary, c.due, cl.name, others ORDER BY c.due")
+             "WITH c, cl, rr, count(o) AS others RETURN c.key, c.summary, c.due, cl.name, others, rr.source, rr.quote "
+             "ORDER BY c.due")
         rows = self._run(log, q, k=k)
-        res["open_commitments"] = [{"commitment": r[1], "due": r[2], "client": r[3], "unowned_after_exit": r[4] == 0}
-                                   for r in rows]
+        res["open_commitments"] = [{"commitment": r[1], "due": r[2], "client": r[3], "unowned_after_exit": r[4] == 0,
+                                    **({"doc": r[5], "quote": r[6] or ""} if r[5] else {})} for r in rows]
         edges([r[:2] for r in rows], "RESPONSIBLE", "Commitment")
         rows = self._run(log, "MATCH (p:Person {key: $k})-[:ASSIGNED]->(t:Task) WHERE t.status = 'open' "
                               "RETURN t.key, t.title, t.due ORDER BY t.due", k=k)
@@ -268,13 +276,14 @@ class Tools:
     def open_commitments(self, client: str | None = None) -> dict:
         log: list[str] = []
         q = ("MATCH (c:Commitment) WHERE c.status = 'open' OPTIONAL MATCH (c)-[:PROMISED_TO]->(cl:Client) "
-             "OPTIONAL MATCH (p:Person)-[:RESPONSIBLE]->(c) "
-             "WITH c, cl, p WHERE $cl = '' OR toLower(coalesce(cl.name, '')) CONTAINS $cl "
-             "RETURN c.key, c.summary, c.due, cl.key, cl.name, p.key, p.name ORDER BY c.due")
+             "OPTIONAL MATCH (p:Person)-[rr:RESPONSIBLE]->(c) "
+             "WITH c, cl, p, rr WHERE $cl = '' OR toLower(coalesce(cl.name, '')) CONTAINS $cl "
+             "RETURN c.key, c.summary, c.due, cl.key, cl.name, p.key, p.name, rr.source, rr.quote ORDER BY c.due")
         rows = self._run(log, q, cl=(client or "").strip().lower())
         res, paths = [], []
-        for ck, cs, due, clk, cln, pk, pn in rows:
-            res.append({"commitment": cs, "due": due, "client": cln, "owner": pn})
+        for ck, cs, due, clk, cln, pk, pn, src, quote in rows:
+            res.append({"commitment": cs, "due": due, "client": cln, "owner": pn,
+                        **({"doc": src, "quote": quote or ""} if src else {})})
             c = node_ref("Commitment", ck, cs)
             if clk:
                 paths.append(edge_ref(c, "PROMISED_TO", node_ref("Client", clk, cln)))
@@ -294,13 +303,16 @@ class Tools:
                  f"WITH shortestPath((a)-[{rel}*..6]-(b)) AS p WHERE p IS NOT NULL "
                  f"RETURN length(p), [r IN relationships(p) | [labels(startNode(r))[0], startNode(r).key, "
                  f"{NAME.format(v='startNode(r)')}, type(r), labels(endNode(r))[0], endNode(r).key, "
-                 f"{NAME.format(v='endNode(r)')}]]")
+                 f"{NAME.format(v='endNode(r)')}, r.source, r.quote]]")
             rows = self._run(log, q, a=ea["key"], b=eb["key"], al=ea["label"], bl=eb["label"])
             if rows:
                 hops = rows[0][1]
                 paths = [edge_ref(node_ref(h[0], h[1], h[2]), h[3], node_ref(h[4], h[5], h[6])) for h in hops]
                 return self._out({"found": True, "length": rows[0][0], "from": ea, "to": eb,
-                                  "hops": [f"{h[2]} -{h[3]}-> {h[6]}" for h in hops]}, paths, log)
+                                  "hops": [f"{h[2]} -{h[3]}-> {h[6]}" for h in hops],
+                                  "steps": [{"src": h[2], "rel": h[3], "dst": h[6],
+                                             **({"doc": h[7], "quote": h[8] or ""} if h[7] else {})} for h in hops]},
+                                 paths, log)
         return self._out({"found": False, "from": ea, "to": eb}, [], log)
 
     # ------------------------------------------------------------ key_people

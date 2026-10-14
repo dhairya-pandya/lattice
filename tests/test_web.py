@@ -78,6 +78,8 @@ def test_ask_returns_paths_and_citations(client, org):
     assert r["paths"] or r["citations"]
     page = client.post(f"/ui/orgs/{org}/ask", data={"question": q})
     assert page.status_code == 200 and 'class="hl"' in page.text
+    assert '<strong>' in page.text and 'id="cite-1"' in page.text and "Tools used and Cypher" in page.text
+    assert "MATCH" in page.text and "Based on the graph" not in page.text
 
 
 def test_depart_plan(client, org):

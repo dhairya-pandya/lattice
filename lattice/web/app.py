@@ -1,6 +1,7 @@
 """Lattice web app: a thin HTMX UI over a JSON API (/api). Run with `lattice serve`."""
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 import threading
@@ -14,6 +15,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from pydantic import BaseModel, Field
 
 from ..agent import Agent
@@ -31,6 +33,18 @@ LABEL_COLORS = {
     "Chunk": "#64748b", "Action": "#e879f9", "Repo": "#4ade80", "File": "#22d3ee",
     "PR": "#f472b6", "Org": "#ffffff",
 }
+
+
+def rich(text: str, cites: bool = True) -> Markup:
+    """Escape, then render **bold**, paragraphs and [n] citation markers."""
+    out = []
+    for para in str(text or "").split("\n\n"):
+        h = str(escape(para)).replace("\n", "<br>")
+        h = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", h)
+        if cites:
+            h = re.sub(r"\[(\d{1,2})\]", r'<sup class="cite"><a href="#cite-\1">\1</a></sup>', h)
+        out.append(f"<p class=\"answer\">{h}</p>")
+    return Markup("".join(out))
 
 
 class OrgIn(BaseModel):
@@ -92,6 +106,7 @@ def create_app(provider: str | None = None) -> FastAPI:
     app = FastAPI(title="Lattice", description="Company brain on FalkorDB")
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.globals["colors"] = LABEL_COLORS
+    templates.env.filters["rich"] = rich
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     stores: dict[str, Store] = {}
     jobs = Jobs()

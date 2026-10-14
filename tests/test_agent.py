@@ -107,3 +107,70 @@ def test_ingest_reports_contradictions(world_dir):
         assert ingest_folder(org, world_dir, FakeProvider(), store).contradictions == 0
     finally:
         store.delete()
+
+
+# ---- deterministic answer composer, one test per demo question type
+def _ask(aw, q):
+    a = aw[2].ask(q)
+    assert "{" not in a.text and "[{" not in a.text, a.text      # never raw JSON
+    for n in range(1, len(a.citations) + 1):
+        assert f"[{n}]" in a.text                               # every citation is referenced in the text
+    return a
+
+
+def test_answer_who_knows(aw):
+    a = _ask(aw, "Who knows the most about the Acme project?")
+    assert a.tool_calls[0]["name"] == "who_knows"
+    assert "**Raj Patel** knows Acme best" in a.text and "account manager for Acme Retail" in a.text
+    assert "Next:" in a.text and a.citations and a.citations[0]["doc"].endswith(".txt")
+
+
+def test_answer_why_decided(aw):
+    a = _ask(aw, "Why did we decide to move off Hydrogen?")
+    assert a.tool_calls[0]["name"] == "why_decided"
+    assert "current decision" in a.text and "Next.js" in a.text and "Tomas Berg" in a.text
+    assert "superseded" in a.text and a.citations[0]["quote"].startswith("Decision:")
+
+
+def test_answer_impact_file(aw):
+    a = _ask(aw, "What breaks if loyalty/points.py changes?")
+    assert a.tool_calls[0]["name"] == "impact_of"
+    assert "loyalty/api.py" in a.text and "sole author" in a.text and "Raj Patel" in a.text
+
+
+def test_answer_impact_client_down(aw):
+    a = _ask(aw, "What happens if Acme Retail goes down?")
+    assert a.tool_calls[0]["name"] == "impact_of" and "Acme Storefront Redesign" in a.text
+    assert "open commitments" in a.text
+
+
+def test_answer_open_commitments(aw):
+    a = _ask(aw, "What's open for client Acme Retail?")
+    assert a.tool_calls[0]["name"] == "open_commitments" and a.tool_calls[0]["args"] == {"client": "Acme Retail"}
+    assert "3 open commitments" in a.text and "due 2026-11-02" in a.text and len(a.citations) >= 2
+
+
+def test_answer_trace_path(aw):
+    a = _ask(aw, "How is Raj Patel connected to Pinnacle Bank?")
+    assert a.tool_calls[0]["name"] == "trace_path"
+    assert "**Raj Patel** connects to **Pinnacle Bank**" in a.text and "Lena Fischer" in a.text and a.paths
+
+
+def test_answer_key_people(aw):
+    a = _ask(aw, "Who are the key people?")
+    assert a.tool_calls[0]["name"] == "key_people" and "1. **" in a.text
+
+
+def test_answer_departure(aw):
+    a = _ask(aw, "What if Raj leaves?")
+    assert a.tool_calls[0]["name"] == "departure_impact"
+    assert "leaving orphans 2 clients" in a.text and "sole-authored" in a.text and "Best successors" in a.text
+
+
+def test_answer_falls_back_when_llm_fails(aw):
+    class Broken(FakeProvider):
+        name = "gemini"
+        def chat(self, messages, tools=None):
+            raise RuntimeError("quota exceeded")
+    a = Agent(aw[2].store, Broken()).ask("Who knows the most about the Acme project?")
+    assert "**Raj Patel**" in a.text and a.tool_calls

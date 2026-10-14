@@ -73,7 +73,7 @@ def test_chat_routes_and_summarizes():
     r = p.chat([{"role": "user", "content": "Why did we drop Hydrogen?"}], TOOLS)
     assert r.tool_calls[0].name == "why_decided"
     r = p.chat([{"role": "user", "content": "q"}, {"role": "tool", "name": "x", "content": "RESULT"}], TOOLS)
-    assert "RESULT" in r.text and not r.tool_calls
+    assert not r.tool_calls   # answer composition happens in the agent (lattice.answer)
 
 
 def test_get_provider(monkeypatch):

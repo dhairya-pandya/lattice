@@ -14,10 +14,17 @@ from .base import ChatReply, Entity, Extraction, Relation, ToolCall
 
 DIM = 256
 DATE = r"\d{4}-\d\d-\d\d"
-STOP = {"who", "knows", "know", "about", "what", "why", "was", "were", "is", "the", "a", "an", "of", "to", "do", "does",
-        "did", "we", "how", "when", "decided", "decide", "decision", "impact", "if", "leaves", "leave", "leaving",
-        "on", "for", "me", "tell", "show", "and", "between", "path", "from", "open", "commitments", "promises",
-        "happens", "break", "breaks", "change", "changes", "changing", "find", "search", "expert", "experts", "in", "our"}
+STOP = {"who", "whom", "knows", "know", "about", "what", "whats", "which", "where", "why", "was", "were", "is", "are",
+        "the", "a", "an", "of", "to", "do", "does", "did", "we", "how", "when", "decided", "decide", "decision",
+        "impact", "if", "leaves", "leave", "leaving", "left", "on", "for", "me", "tell", "show", "and", "between", "path",
+        "from", "open", "commitments", "commitment", "promises", "happens", "happen", "break", "breaks", "change",
+        "changes", "changing", "find", "search", "expert", "experts", "in", "our", "client", "clients", "goes", "go",
+        "down", "fails", "fail", "outage", "connected", "connection", "relate", "related", "with", "us", "i", "it",
+        "key", "people", "person", "most", "top", "outstanding", "pending", "items", "work", "move", "off", "choose",
+        "chose", "pick", "picked", "use", "used", "using", "affect", "affects", "depend", "depends", "can", "should",
+        "will", "would", "has", "have", "any", "all", "there", "this", "that", "then", "than", "or", "as", "at", "by",
+        "be", "been", "owns", "own", "owner", "owned", "responsible", "handles", "handle", "being", "so", "no", "not", "my", "your", "their", "project", "file", "team", "service"}
+
 
 
 class _B:
@@ -222,22 +229,26 @@ class FakeProvider:
         return out
 
     # ------------------------------------------------------------------ chat
-    ROUTES = [  # (keywords, tool, argument name)
-        (("leave", "leaves", "leaving", "depart", "quit"), "departure_impact", "person"),
-        (("who knows", "expert", "who can help", "knows about"), "who_knows", "topic"),
-        (("why", "decided", "decision", "rationale"), "why_decided", "subject"),
-        (("commitment", "promise", "promised"), "open_commitments", "client"),
+    ROUTES = [  # (keywords, tool, argument name); first match wins, so order from most to least specific
+        (("leave", "leaves", "leaving", "depart", "quit", "resign", "gone", "hit by a bus", "bus factor"),
+         "departure_impact", "person"),
+        (("key people", "key person", "most important", "influential", "most connected", "top people",
+          "who matters", "central"), "key_people", None),
+        (("who knows", "who know", "expert", "who can help", "knows about", "who owns", "who is responsible",
+          "who's responsible", "who works on", "go-to", "point of contact", "who should i ask"), "who_knows", "topic"),
+        (("why", "decided", "decision", "rationale", "how come", "reason for", "chose", "choose"), "why_decided",
+         "subject"),
+        (("commitment", "promise", "promised", "what's open", "whats open", "what is open", "open for", "outstanding",
+          "open items", "pending", "we owe", "deliverables due"), "open_commitments", "client"),
         (("blast", "pull request", " pr "), "pr_blast_radius", "files"),
-        (("path", "connected", "connection", "between"), "trace_path", None),
-        (("key people", "most important", "influential"), "key_people", None),
-        (("impact", "depend", "break", "affect"), "impact_of", "entity"),
+        (("path", "connected", "connection", "between", "related to", "relate to", "link between"), "trace_path", None),
+        (("impact", "depend", "break", "affect", "goes down", "go down", "is down", "fails", "outage", "changes",
+          "changed", "changing", "what happens if"), "impact_of", "entity"),
     ]
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> ChatReply:
         if messages and messages[-1]["role"] == "tool":
-            results = [m for m in messages[::-1] if m["role"] == "tool"][:1]
-            body = results[0]["content"]
-            return ChatReply(text=f"Based on the graph: {body[:1500]}")
+            return ChatReply(text="")   # the agent composes the answer deterministically (lattice.answer)
         q = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         low = f" {q.lower()} "
         allowed = {t["name"] for t in tools or []}
@@ -250,14 +261,19 @@ class FakeProvider:
 
     @staticmethod
     def _topic(q: str) -> str:
-        quoted = re.findall(r"[\"']([^\"']+)[\"']", q)
+        quoted = re.findall(r"[\"']([^\"'?]{2,})[\"']", q)
         if quoted:
             return quoted[0]
-        caps = re.findall(r"(?:[A-Z][\w.]*)(?: [A-Z][\w.]*)*", q[1:] if q[:1].isupper() else q)
-        caps = [c for c in caps if c.lower() not in STOP]
+        # paths and dotted names (loyalty/points.py, Next.js) beat everything
+        files = re.findall(r"[\w-]+(?:/[\w.-]+)+|\b[\w-]+\.(?:py|js|ts|tsx|md|json)\b", q)
+        if files:
+            return files[0]
+        caps = [c.rstrip(".") for c in re.findall(r"[A-Z][\w.&]*(?: [A-Z][\w.&]*)*", q)]
+        caps = [" ".join(w for w in c.split() if w.lower() not in STOP) for c in caps]
+        caps = [c for c in caps if c]
         if caps:
             return max(caps, key=len)
-        words = [w for w in re.findall(r"[\w./-]+", q) if w.lower() not in STOP]
+        words = [w for w in re.findall(r"[\w./-]+", q) if w.lower().strip("./-") not in STOP]
         return " ".join(words)
 
     def _args(self, tool: str, arg: str | None, q: str) -> dict:

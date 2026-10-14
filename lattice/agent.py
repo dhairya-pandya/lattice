@@ -5,6 +5,7 @@ import json
 
 from pydantic import BaseModel, Field
 
+from .answer import compose
 from .llm import Provider, get_provider
 from .playbooks import Action, Playbooks
 from .store import Store
@@ -91,8 +92,16 @@ class Agent:
         cites: list[dict] = []
         text = ""
         evidence = False
+        outs: list[dict] = []
+        exhausted = False
+        provider, fell_back = self.provider, False
         for _ in range(MAX_STEPS):
-            reply = self.provider.chat(msgs, TOOL_SPECS)
+            try:
+                reply = provider.chat(msgs, TOOL_SPECS)
+            except Exception:   # LLM down or rate-limited: continue with the deterministic router + composer
+                from .llm.fake import FakeProvider
+                provider, fell_back = FakeProvider(), True
+                reply = provider.chat(msgs, TOOL_SPECS)
             if not reply.tool_calls:
                 text = reply.text
                 break
@@ -106,15 +115,21 @@ class Agent:
                 except Exception as e:   # surface to the model instead of crashing the loop
                     out = {"results": [], "paths": [], "cypher": [], "error": f"{type(e).__name__}: {e}"}
                 calls.append({"name": c.name, "args": c.args, "cypher": out.get("cypher", [])})
+                outs.append({"name": c.name, "args": c.args, "results": out.get("results")})
                 paths += out.get("paths", [])
                 _citations(out.get("results"), cites)
                 evidence = evidence or _has_evidence(out.get("results"))
                 msgs.append({"role": "tool", "name": c.name, "content": json.dumps(out["results"] if "results" in out else out,
                                                                                     default=str)[:12000]})
         else:
-            text = "unknown: no conclusion within the step limit."
+            text, exhausted = "unknown: no conclusion within the step limit.", True
+        composed = None
+        if calls and evidence and not exhausted and (fell_back or getattr(provider, "name", "") == "fake" or not text.strip()):
+            composed = compose(outs)
+            text = composed[0] or text
         if calls and not evidence:
-            text = "unknown: the tools returned no evidence for this question."
+            looked = "; ".join(f"{c['name']}({', '.join(str(v) for v in c['args'].values())})" for c in calls[:3])
+            text = f"unknown: the graph has no evidence for this question (looked with {looked})."
         seen, uniq = set(), []
         for p in paths:
             k = (p["src"]["key"], p["rel"], p["dst"]["key"])
@@ -127,6 +142,8 @@ class Agent:
             if k not in cseen:
                 cseen.add(k)
                 ucites.append(c)
+        if composed and composed[1] and evidence:
+            ucites = composed[1]   # numbering must match the [n] markers in the composed text
         return Answer(text=text or "unknown", tool_calls=calls, paths=uniq, citations=ucites)
 
     # playbooks
