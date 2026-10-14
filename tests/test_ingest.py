@@ -1,15 +1,9 @@
-import json
-import uuid
-
-import pytest
-
 from lattice.extract import chunk_text, extract_doc
 from lattice.ingest import ingest_folder
 from lattice.llm.fake import FakeProvider
 from lattice.loaders import RawDoc
 from lattice.resolve import Resolver
 from lattice.store import Store
-from lattice import synth
 
 
 def test_chunk_text_overlap():
@@ -58,17 +52,6 @@ def test_resolver_rules():
     assert any(a["name"] == "Sam" for a in res.ambiguous)
     assert res.person_key("Okafor") == "sam.okafor@n.io"
     assert len(res.people) == 6  # five people plus the unmerged ambiguous "Sam"
-
-
-@pytest.fixture(scope="module")
-def world(tmp_path_factory):
-    out = tmp_path_factory.mktemp("world")
-    truth = synth.generate(out)
-    org = f"t{uuid.uuid4().hex[:8]}"
-    report = ingest_folder(org, out, FakeProvider())
-    store = Store(org)
-    yield truth, report, store
-    store.delete()
 
 
 def q(store, cypher, **p):
@@ -150,9 +133,10 @@ def test_projects_chunks_provenance(world):
     assert q(s, "MATCH (c:Chunk)-[:FROM_DOC]->(:Document) WHERE c.embedding IS NOT NULL RETURN count(c)")[0][0] == 40
 
 
-def test_reingest_idempotent(world, tmp_path):
+def test_reingest_idempotent(world, world_dir):
     truth, rep, s = world
+    root = world_dir
     before = q(s, "MATCH (n) RETURN count(n)")[0][0], q(s, "MATCH ()-[r]->() RETURN count(r)")[0][0]
-    ingest_folder(s.org, tmp_path.parent.glob("world*").__next__(), FakeProvider(), store=s)
+    ingest_folder(s.org, root, FakeProvider(), store=s)
     after = q(s, "MATCH (n) RETURN count(n)")[0][0], q(s, "MATCH ()-[r]->() RETURN count(r)")[0][0]
     assert before == after
