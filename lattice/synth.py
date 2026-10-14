@@ -409,6 +409,7 @@ def gen_docs(out: Path, rng: random.Random) -> dict:
     docs.mkdir(parents=True, exist_ok=True)
     with open(docs / "roster.csv", "w", newline="") as f:
         csv.writer(f).writerows(rows)
+    truth_docs["roster.csv"] = {"kind": "roster"}
 
     # meetings
     dec = {d[0]: d for d in DECISIONS}
