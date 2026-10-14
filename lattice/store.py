@@ -36,7 +36,11 @@ class Store:
         self.graph = self.db.select_graph(PREFIX + self.org)
 
     def query(self, cypher: str, params: dict | None = None):
-        return self.graph.query(cypher, params or {})
+        try:
+            return self.graph.query(cypher, params or {})
+        except (AttributeError, ConnectionError, OSError):
+            # intermittent: redis-py drops the socket mid-read on the first heavy reply of a fresh process
+            return self.graph.query(cypher, params or {})
 
     def rows(self, cypher: str, params: dict | None = None) -> list[list]:
         return self.query(cypher, params).result_set
