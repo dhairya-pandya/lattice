@@ -219,7 +219,7 @@ Tools: `who_knows`, `why_decided`, `impact_of`, `departure_impact`, `open_commit
 2. **Build the brain (30s).** Show the Northwind folder: docs, chats, emails, a git repo. Run `lattice ingest northwind data/northwind`, open the UI. Point at the stats strip and the graph, and click a person to show the quotes behind each edge.
 3. **Ask (40s).** "Who knows the most about the Acme client?" The answer cites sources and the returned paths light up in the graph. Open the Cypher that ran.
 4. **What if Raj leaves? (40s).** Pick him in the picker. The handoff plan lists the clients, files and commitments that lose their owner, each with a proposed new owner and the reason.
-5. **PR check (20s).** Paste `app/core.py`. See the dependents, codeowners and decisions before anyone merges.
+5. **PR check (20s).** Paste `northwind/auth.py`. See the dependents, codeowners and decisions before anyone merges.
 6. **Actions and contradictions (15s).** Open the Actions feed: the contradiction raised at ingest and the plans just generated.
 7. **Agents (15s).** In Claude Code with the MCP config above, ask the same question and show the same paths.
 

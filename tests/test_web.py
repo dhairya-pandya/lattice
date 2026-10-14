@@ -95,12 +95,12 @@ def test_depart_plan(client, org):
 
 
 def test_pr_check_and_actions(client, org):
-    r = client.post(f"/api/orgs/{org}/pr", json={"files": ["app/core.py"]})
+    r = client.post(f"/api/orgs/{org}/pr", json={"files": ["northwind/auth.py"]})
     assert r.status_code == 200 and r.json()["kind"] == "pr_review"
     assert client.post(f"/api/orgs/{org}/pr", json={"files": []}).status_code == 422
     assert any(a["kind"] == "pr_review" for a in client.get(f"/api/orgs/{org}/actions").json())
     assert client.get(f"/ui/orgs/{org}/actions").status_code == 200
-    assert client.post(f"/ui/orgs/{org}/pr", data={"files": "app/core.py"}).status_code == 200
+    assert client.post(f"/ui/orgs/{org}/pr", data={"files": "northwind/auth.py"}).status_code == 200
 
 
 def test_org_page_renders(client, org):
