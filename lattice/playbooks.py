@@ -76,7 +76,7 @@ class Playbooks:
     def list_actions(self, kind: str | None = None) -> list[Action]:
         rows = self.store.rows(
             "MATCH (a:Action) WHERE $kind = '' OR a.kind = $kind OPTIONAL MATCH (a)-[:CONCERNS]->(x) "
-            "RETURN a.id, a.kind, a.title, a.summary, a.payload, a.created_at, labels(x)[0], x.key, "
+            "RETURN a.id, a.kind, a.title, a.summary, a.payload, a.created_at, CASE WHEN x IS NULL THEN '' ELSE labels(x)[0] END, x.key, "
             "coalesce(x.name, x.title, x.summary, x.path, x.key) ORDER BY a.created_at DESC, a.id",
             {"kind": kind or ""})
         out: dict[str, Action] = {}
@@ -194,9 +194,9 @@ class Playbooks:
         Returns only alerts created by this call (idempotent)."""
         rows = self.store.rows(
             "MATCH (d:Decision) OPTIONAL MATCH (d)-[:ABOUT]->(t) "
-            "RETURN d.key, d.summary, d.date, coalesce(d.subject, ''), t.key, labels(t)[0], d.rationale")
+            "RETURN d.key, d.summary, d.date, coalesce(d.subject, ''), t.key, d.rationale")
         by_subject: dict[str, list[dict]] = {}
-        for k, summ, date, subj, tk, tl, why in rows:
+        for k, summ, date, subj, tk, why in rows:
             if not date:
                 continue
             gk = tk or normalize(subj)
