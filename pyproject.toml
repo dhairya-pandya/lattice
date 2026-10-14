@@ -20,3 +20,7 @@ packages = ["lattice"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[project.scripts]
+lattice-mcp = "lattice.mcp_server:main"
+lattice = "lattice.cli:main"
