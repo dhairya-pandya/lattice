@@ -55,3 +55,14 @@ def test_indexes_and_vector(store):
     assert rows == [["c1"]]
     rows = store.rows("CALL db.idx.fulltext.queryNodes('Chunk', 'hello') YIELD node RETURN node.key")
     assert rows == [["c1"]]
+
+
+def test_connection_survives_gc_and_big_replies(store):
+    """Regression: FalkorDB.from_url let GC close the shared pool mid-read (AttributeError ... readline)."""
+    import gc
+    for i in range(300):
+        store.upsert_node("Task", f"t{i}", {"title": f"task {i}", "pad": "x" * 200})
+    for _ in range(25):
+        gc.collect()
+        assert len(store.rows("MATCH (n:Task) RETURN n")) == 300
+    assert store.db.connection.connection_pool.connection_kwargs["protocol"] == 2

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 
+import redis
 from falkordb import FalkorDB
 
 from .ontology import EDGE_TYPES, NODE_LABELS, Provenance, slugify
@@ -14,7 +15,12 @@ DEFAULT_URL = "redis://localhost:6379"
 
 def connect(url: str | None = None) -> FalkorDB:
     url = url or os.environ.get("FALKORDB_URL", DEFAULT_URL)
-    db = FalkorDB.from_url(url)
+    # Do NOT use FalkorDB.from_url(): it builds a throwaway redis.Redis, keeps only its connection pool,
+    # and redis-py >= 8 closes that pool when the throwaway client is garbage collected. A GC run in the
+    # middle of a large reply then nulls the parser buffer ('NoneType' has no attribute 'readline').
+    # Build the pool ourselves so nothing owns-and-closes it. RESP2 is what the falkordb client expects.
+    pool = redis.ConnectionPool.from_url(url, protocol=2, decode_responses=True)
+    db = FalkorDB(connection_pool=pool)
     try:
         db.connection.ping()
     except Exception as e:  # redis.ConnectionError
@@ -36,11 +42,7 @@ class Store:
         self.graph = self.db.select_graph(PREFIX + self.org)
 
     def query(self, cypher: str, params: dict | None = None):
-        try:
-            return self.graph.query(cypher, params or {})
-        except (AttributeError, ConnectionError, OSError):
-            # intermittent: redis-py drops the socket mid-read on the first heavy reply of a fresh process
-            return self.graph.query(cypher, params or {})
+        return self.graph.query(cypher, params or {})
 
     def rows(self, cypher: str, params: dict | None = None) -> list[list]:
         return self.query(cypher, params).result_set
