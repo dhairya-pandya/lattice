@@ -1,9 +1,19 @@
-.PHONY: up down test synth
+.PHONY: up down test synth ingest serve evals
+
+# `docker compose` if the plugin exists, else start or create the container by hand.
 up:
-	docker compose up -d || docker start lattice-falkordb
+	@if docker compose version >/dev/null 2>&1; then docker compose up -d; \
+	else docker start lattice-falkordb 2>/dev/null || docker run -d --name lattice-falkordb \
+	  -p 6379:6379 -p 3000:3000 -v falkordb_data:/var/lib/falkordb/data falkordb/falkordb:latest; fi
 down:
-	docker compose down
+	@if docker compose version >/dev/null 2>&1; then docker compose down; else docker stop lattice-falkordb; fi
 test:
 	uv run pytest -q
 synth:
 	uv run python -m lattice.synth data/northwind
+ingest:
+	uv run lattice ingest northwind data/northwind
+serve:
+	uv run lattice serve
+evals:
+	uv run lattice evals
