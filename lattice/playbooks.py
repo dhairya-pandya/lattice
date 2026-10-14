@@ -176,6 +176,19 @@ class Playbooks:
         for it in items:
             if it["new_owner_key"]:
                 concerns.append(node_ref("Person", it["new_owner_key"], it["new_owner"]))
+        for it in items:
+            it["risk"] = {
+                "client": ("Only account manager on record for this client" if it["sole_owner"]
+                           else "Account is shared, but the relationship lead leaves"),
+                "file": "Sole author or codeowner of this file",
+                "commitment": f"Open promise to {it.get('client') or 'a client'}"
+                              + (f" due {it['due']}" if it.get("due") else "") + f", owned only by {r['person']}",
+                "task": f"Open task assigned only to {r['person']}" + (f", due {it['due']}" if it.get("due") else ""),
+            }.get(it["kind"], "")
+        bus = {"clients": sum(1 for i in items if i["kind"] == "client" and i["sole_owner"]),
+               "files": sum(1 for i in items if i["kind"] == "file"),
+               "commitments": sum(1 for i in items if i["kind"] == "commitment"),
+               "tasks": sum(1 for i in items if i["kind"] == "task")}
         template = (f"{r['person']} leaving: {len(r['clients_without_owner'])} client(s) without another account owner, "
                     f"{len(r['sole_author_files'])} sole-authored file(s), {len(r['open_commitments'])} open "
                     f"commitment(s). Proposed handoff: " +
@@ -183,7 +196,7 @@ class Playbooks:
         a = Action(id=f"handoff_plan:{slugify(r['person'])}", kind="handoff_plan",
                    title=f"Handoff plan for {r['person']}",
                    summary=self._prose(template, {"impact": r, "plan": items}),
-                   payload={"person": r["person"], "person_key": r["key"], "items": items,
+                   payload={"person": r["person"], "person_key": r["key"], "items": items, "bus_factor": bus,
                             "successors": succ, "impact": r},
                    concerns=concerns)
         return self._save(a)
