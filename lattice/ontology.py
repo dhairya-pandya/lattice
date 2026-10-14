@@ -47,3 +47,8 @@ class Provenance(BaseModel):
     quote: str = ""
     confidence: float = Field(default=1.0, ge=0, le=1)
     observed_at: str = ""
+
+
+def key_prop(label: str) -> str:
+    """Property holding the human-readable identity of a label."""
+    return "name" if label == "Person" else _KEY_PROP[label]
