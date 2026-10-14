@@ -14,7 +14,7 @@ EDGE_TYPES = {
     "MEMBER_OF", "MANAGES", "OWNS", "WORKS_ON", "ACCOUNT_FOR", "FOR_CLIENT",
     "DECIDED", "ABOUT", "SUPERSEDES", "ASSIGNED", "PART_OF", "PROMISED_TO",
     "RESPONSIBLE", "MENTIONS", "FROM_DOC", "DEPENDS_ON", "IN_REPO", "IMPORTS",
-    "AUTHORED", "TOUCHES", "REVIEWED", "CODEOWNER", "REPO_OF",
+    "AUTHORED", "TOUCHES", "REVIEWED", "CODEOWNER", "REPO_OF", "CONCERNS",
 }
 
 # Property that carries the human identity of each label (Person is special).

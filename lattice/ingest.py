@@ -30,6 +30,7 @@ class IngestReport(BaseModel):
     failures: list[str] = Field(default_factory=list)
     low_confidence: int = 0
     skipped_relations: list[str] = Field(default_factory=list)
+    contradictions: int = 0
 
 
 def _find_repos(root: Path) -> list[Path]:
@@ -166,6 +167,9 @@ def ingest_folder(org: str, path: str | Path, provider: Provider | None = None,
     report.nodes, report.edges, report.skipped_relations = w.flush()
     for (_, ck), v in vecs.items():
         store.query("MATCH (c:Chunk {key: $k}) SET c.embedding = vecf32($v)", {"k": ck, "v": v})
+    # post-ingest: flag decisions that contradict earlier ones
+    from .playbooks import Playbooks
+    report.contradictions = len(Playbooks(store, provider).check_contradictions())
     return report
 
 

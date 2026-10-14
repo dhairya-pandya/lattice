@@ -18,7 +18,7 @@ from .ontology import EDGE_TYPES, normalize
 from .store import Store
 
 NAME = "coalesce({v}.name, {v}.title, {v}.summary, {v}.path, {v}.key)"
-STRUCTURAL = "|".join(sorted(EDGE_TYPES - {"MENTIONS", "FROM_DOC"}))
+STRUCTURAL = "|".join(sorted(EDGE_TYPES - {"MENTIONS", "FROM_DOC", "CONCERNS"}))
 ENTITY_LABELS = ("Person", "Team", "Client", "Project", "Decision", "Task", "Commitment", "File", "Repo")
 WHO_WEIGHTS = {"AUTHORED": 1, "CODEOWNER": 3, "OWNS": 3, "ACCOUNT_FOR": 3, "WORKS_ON": 1, "MANAGES": 2,
                "DECIDED": 2, "ASSIGNED": 1, "RESPONSIBLE": 1}
@@ -178,7 +178,7 @@ class Tools:
                 res["open_commitments"].append({"commitment": cs, "due": due, "client": cln, "owner": pn})
                 paths.append(edge_ref(node_ref("Commitment", ck, cs), "PROMISED_TO", node_ref("Client", clk, cln)))
         if lbl in ("Person", "Team"):
-            q = (f"MATCH (x {{key: $k}})-[r]-(o) WHERE NOT type(r) IN ['MENTIONS','FROM_DOC'] "
+            q = (f"MATCH (x {{key: $k}})-[r]-(o) WHERE NOT type(r) IN ['MENTIONS','FROM_DOC','CONCERNS'] "
                  f"RETURN type(r), labels(o)[0], o.key, {NAME.format(v='o')} LIMIT 50")
             for rel, ol, ok, on in self._run(log, q, k=key):
                 res["dependents"].append({"name": on, "key": ok, "depth": 1, "via": rel})
