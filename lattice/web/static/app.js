@@ -23,14 +23,20 @@
     document.querySelectorAll(".panel").forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + b.dataset.tab));
   });
 
+  const LABELLED = 14;   // always label the N most connected nodes; the rest label on hover
   function style() {
     return [
-      { selector: "node", style: { "background-color": "data(color)", label: "data(name)", color: css("--ink"), "font-size": 9,
-          "text-valign": "bottom", "text-margin-y": 3, "text-wrap": "ellipsis", "text-max-width": 90, width: "data(size)", height: "data(size)",
-          "border-width": 1, "border-color": css("--graph"), "min-zoomed-font-size": 7 } },
+      { selector: "node", style: { "background-color": "data(color)", label: "", color: css("--ink"), "font-size": 10,
+          "text-valign": "bottom", "text-margin-y": 3, "text-wrap": "ellipsis", "text-max-width": 110, width: "data(size)", height: "data(size)",
+          "border-width": 1, "border-color": css("--graph"), "min-zoomed-font-size": 6,
+          "text-background-color": css("--graph"), "text-background-opacity": .75, "text-background-padding": 2 } },
+      { selector: "node.big, node.hover, node.hl, node:selected", style: { label: "data(name)" } },
+      { selector: "node.hover", style: { "z-index": 100, "border-color": css("--accent"), "border-width": 2 } },
       { selector: "edge", style: { width: 1, "line-color": css("--line"), "target-arrow-color": css("--line"), "target-arrow-shape": "triangle",
-          "arrow-scale": .6, "curve-style": "bezier", opacity: .8 } },
-      { selector: ".dim", style: { opacity: .12 } },
+          "arrow-scale": .6, "curve-style": "bezier", opacity: .7 } },
+      { selector: "edge.nbr", style: { "line-color": css("--accent"), "target-arrow-color": css("--accent"), opacity: 1, width: 1.6 } },
+      { selector: ".dim", style: { opacity: .1, label: "" } },
+      { selector: ".faded", style: { opacity: .035, label: "", events: "no" } },
       { selector: "edge.hl", style: { width: 3, "line-color": "#f59e0b", "target-arrow-color": "#f59e0b", opacity: 1, label: "data(rel)", "font-size": 8,
           color: "#f59e0b", "text-background-color": css("--graph"), "text-background-opacity": .9, "text-background-padding": 2 } },
       { selector: "node.hl", style: { "border-width": 3, "border-color": "#f59e0b", opacity: 1, "z-index": 99 } },
@@ -38,9 +44,38 @@
     ];
   }
 
+  let hasFcose = false;
+  try { if (window.cytoscapeFcose) { cytoscape.use(window.cytoscapeFcose); hasFcose = true; } } catch (_) {}
+
   function layout() {
-    cy.layout({ name: "cose", animate: false, nodeRepulsion: 9000, idealEdgeLength: 70, gravity: .6, numIter: 800, fit: true, padding: 24 }).run();
+    const opts = hasFcose
+      ? { name: "fcose", quality: "default", animate: false, randomize: true, nodeRepulsion: 14000, idealEdgeLength: 90,
+          edgeElasticity: .35, gravity: .35, gravityRange: 3.8, nodeSeparation: 90, packComponents: true, fit: true, padding: 30 }
+      : { name: "cose", animate: false, nodeRepulsion: 9000, idealEdgeLength: 70, gravity: .6, numIter: 800, fit: true, padding: 24 };
+    cy.layout(opts).run();
   }
+
+  function labelBig() {
+    cy.nodes().removeClass("big");
+    cy.nodes().sort((a, b) => b.data("degree") - a.data("degree")).slice(0, LABELLED).addClass("big");
+  }
+
+  const focusBtn = $("#focus");
+  let focusOn = true, lastHl = null;
+  function applyFocus() {
+    if (!cy) return;
+    cy.elements().removeClass("dim faded");
+    if (!lastHl || lastHl.empty()) return;
+    const rest = cy.elements().not(lastHl);
+    rest.addClass(focusOn ? "faded" : "dim");
+    cy.animate({ fit: { eles: lastHl, padding: 70 }, duration: 400 });
+  }
+  focusBtn.onclick = () => {
+    focusOn = !focusOn;
+    focusBtn.classList.toggle("on", focusOn);
+    focusBtn.setAttribute("aria-pressed", focusOn);
+    applyFocus();
+  };
 
   async function loadGraph() {
     const labels = [...active].join(",");
@@ -48,15 +83,19 @@
     const g = await r.json();
     colors = g.colors;
     const els = [
-      ...g.nodes.map(n => ({ data: { ...n, color: colors[n.label] || "#888", size: 10 + Math.min(Math.sqrt(n.degree) * 4, 26) } })),
+      ...g.nodes.map(n => ({ data: { ...n, color: colors[n.label] || "#888", size: 9 + Math.min(Math.sqrt(n.degree) * 5, 34) } })),
       ...g.edges.map(e => ({ data: e })),
     ];
     if (!cy) {
       cy = cytoscape({ container: $("#cy"), elements: els, style: style(), wheelSensitivity: .25, minZoom: .1, maxZoom: 4 });
       cy.on("tap", "node", e => showDetail(e.target.data()));
+      cy.on("mouseover", "node", e => { e.target.addClass("hover"); e.target.connectedEdges().addClass("nbr"); });
+      cy.on("mouseout", "node", e => { e.target.removeClass("hover"); e.target.connectedEdges().removeClass("nbr"); });
       cy.on("tap", e => { if (e.target === cy) $("#detail").classList.add("hidden"); });
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => cy.style(style()));
     } else { cy.elements().remove(); cy.add(els); }
+    lastHl = null;
+    labelBig();
     layout();
     $("#graphnote").textContent = `${g.nodes.length} of ${g.total} nodes${g.capped ? " (capped, most connected first)" : ""}`;
   }
@@ -78,24 +117,29 @@
 
   function highlight(paths) {
     if (!cy) return;
-    cy.elements().removeClass("hl dim");
+    cy.elements().removeClass("hl dim faded");
+    lastHl = null;
     if (!paths.length) return;
     const nid = n => `${n.label}|${n.key}`;
-    const add = n => {
-      if (cy.getElementById(nid(n)).empty())
-        cy.add({ data: { id: nid(n), label: n.label, key: n.key, name: n.name, color: colors[n.label] || "#888", size: 14 } });
+    const jit = () => (Math.random() - .5) * 90;
+    const add = (n, other) => {   // nodes hidden by the label filter are added next to a visible neighbour
+      if (!cy.getElementById(nid(n)).empty()) return;
+      const o = cy.getElementById(nid(other)), c = cy.extent();
+      const base = !o.empty() ? o.position() : { x: (c.x1 + c.x2) / 2, y: (c.y1 + c.y2) / 2 };
+      cy.add({ data: { id: nid(n), label: n.label, key: n.key, name: n.name, color: colors[n.label] || "#888", size: 14, degree: 1 },
+               position: { x: base.x + jit(), y: base.y + jit() } });
     };
     const hl = cy.collection();
     paths.forEach(p => {
-      add(p.src); add(p.dst);
+      add(p.src, p.dst); add(p.dst, p.src);
       const eid = `${p.src.label}|${p.src.key}|${p.rel}|${p.dst.label}|${p.dst.key}`;
       if (cy.getElementById(eid).empty())
         cy.add({ data: { id: eid, source: nid(p.src), target: nid(p.dst), rel: p.rel } });
       hl.merge(cy.getElementById(eid)).merge(cy.getElementById(nid(p.src))).merge(cy.getElementById(nid(p.dst)));
     });
-    cy.elements().not(hl).addClass("dim");
     hl.addClass("hl");
-    cy.animate({ fit: { eles: hl, padding: 60 }, duration: 350 });
+    lastHl = hl;
+    applyFocus();
   }
 
   document.body.addEventListener("htmx:afterSwap", e => {
@@ -103,6 +147,6 @@
     if (j) { try { highlight(JSON.parse(j.textContent)); } catch (_) {} }
   });
   document.body.addEventListener("ingested", loadGraph);
-  $("#reset").onclick = () => { if (cy) { cy.elements().removeClass("hl dim"); layout(); } };
+  $("#reset").onclick = () => { if (cy) { lastHl = null; cy.elements().removeClass("hl dim faded"); layout(); } };
   loadGraph();
 })();

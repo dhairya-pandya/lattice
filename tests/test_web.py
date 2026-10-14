@@ -93,7 +93,10 @@ def test_depart_plan(client, org):
             break
     assert plan and plan["kind"] == "handoff_plan"
     assert client.post(f"/api/orgs/{org}/depart", json={"name": "zzzz nobody"}).status_code == 404
-    assert client.post(f"/ui/orgs/{org}/depart", data={"name": plan["payload"]["person"]}).status_code == 200
+    page = client.post(f"/ui/orgs/{org}/depart", data={"name": plan["payload"]["person"]})
+    assert page.status_code == 200 and "leaving orphans" in page.text and "Why at risk" in page.text
+    assert set(plan["payload"]["bus_factor"]) == {"clients", "files", "commitments", "tasks"}
+    assert all(i["risk"] for i in plan["payload"]["items"])
 
 
 def test_pr_check_and_actions(client, org):
@@ -126,3 +129,10 @@ def test_upload_zip_and_bad_path(client, org, world_dir, tmp_path):
     assert j["status"] == "done" and j["report"]["documents"] >= 1
     assert client.post(f"/api/orgs/{org}/ingest", data={"path": "/no/such/dir"}).status_code == 400
     assert client.post(f"/api/orgs/{org}/ingest").status_code == 400
+
+
+def test_graph_hides_clutter_labels_by_default(client, org):
+    g = client.get(f"/api/orgs/{org}/graph").json()
+    assert not {"Chunk", "Document", "Task"} & {n["label"] for n in g["nodes"]}
+    g = client.get(f"/api/orgs/{org}/graph", params={"labels": "Task,Document"}).json()
+    assert {"Task", "Document"} & {n["label"] for n in g["nodes"]}

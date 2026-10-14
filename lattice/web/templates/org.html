@@ -2,6 +2,9 @@
 {% block title %}{{ meta.name }} · Lattice{% endblock %}
 {% block head %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script src="https://unpkg.com/layout-base@2.0.1/layout-base.js"></script>
+<script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>
+<script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>
 {% endblock %}
 {% block crumbs %}<span class="crumb">/ <a href="/">orgs</a> / {{ meta.name }}</span>{% endblock %}
 {% block body %}
@@ -19,6 +22,7 @@
       <div id="chips" class="chips">
         {% for l in labels %}<button class="chip" data-label="{{ l }}" style="--c: {{ colors[l] }}">{{ l }}</button>{% endfor %}
       </div>
+      <button id="focus" class="ghost on" title="Fade everything except the answer subgraph" aria-pressed="true">Focus answer</button>
       <button id="reset" class="ghost" title="Clear highlight and refit">Reset view</button>
     </div>
     <div class="graphwrap">

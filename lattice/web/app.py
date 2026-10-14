@@ -26,7 +26,7 @@ from ..tools import NAME, Tools
 
 HERE = Path(__file__).parent
 GRAPH_CAP = 400
-HIDDEN_BY_DEFAULT = {"Chunk", "Org"}
+HIDDEN_BY_DEFAULT = {"Chunk", "Org", "Document", "Task"}
 LABEL_COLORS = {
     "Person": "#5eead4", "Team": "#38bdf8", "Client": "#fbbf24", "Project": "#a78bfa",
     "Document": "#94a3b8", "Decision": "#fb7185", "Task": "#f97316", "Commitment": "#facc15",
