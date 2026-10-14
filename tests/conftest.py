@@ -2,12 +2,12 @@ import os
 import uuid
 
 import pytest
-from falkordb import FalkorDB
 
 
 def _client():
     url = os.environ.get("FALKORDB_URL", "redis://localhost:6379")
-    return FalkorDB.from_url(url)
+    from lattice.store import connect
+    return connect(url)
 
 
 @pytest.fixture

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="hero">
+  <h1>Everything your company knows,<br><em>as a graph you can question.</em></h1>
+  <p class="lede">Feed Lattice documents, chats and repos. It builds a knowledge graph of people, clients, decisions and code, then answers with the path and the quote that prove it.</p>
+</section>
+<div class="cols">
+  <section class="card">
+    <h2>Organisations</h2>
+    {% if orgs %}
+    <ul class="orgs">
+      {% for o in orgs %}
+      <li><a href="/orgs/{{ o.org }}"><strong>{{ o.name }}</strong>
+        <span class="muted">{{ o.industry or "no industry set" }}</span>
+        {% if o.description %}<span class="desc">{{ o.description }}</span>{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No organisations yet. Create one to begin.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>New organisation</h2>
+    <form method="post" action="/ui/orgs" class="stack">
+      <label>Name<input name="name" required placeholder="Northwind Studio"></label>
+      <label>What does the company do?<textarea name="description" rows="3" placeholder="A 14-person design and engineering agency building web products for clients."></textarea></label>
+      <label>Industry<input name="industry" placeholder="Agency / consulting"></label>
+      <button class="primary">Create</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

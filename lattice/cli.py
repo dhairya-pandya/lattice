@@ -1,4 +1,4 @@
-"""`lattice` command line: synth, ingest, ask, depart, evals."""
+"""`lattice` command line: synth, ingest, ask, depart, evals, serve."""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None):
     s.add_argument("--org", default="evals")
     s.add_argument("--data", default="data/northwind")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("serve", help="run the web UI")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
     a = ap.parse_args(argv)
 
     if a.cmd == "synth":
@@ -66,6 +69,9 @@ def main(argv: list[str] | None = None):
             print(act.title + "\n" + act.summary)
             for i in act.payload["items"]:
                 print(f"  [{i['kind']}] {i['item']} -> {i['new_owner']}  ({i['reason']})")
+    elif a.cmd == "serve":
+        from .web.app import main as serve
+        serve(a.host, a.port, a.provider)
     elif a.cmd == "evals":
         from . import evals
         m = evals.run(a.org, a.data, get_provider(a.provider))

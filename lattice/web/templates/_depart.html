@@ -1,0 +1,14 @@
+<div class="result">
+  <h3>{{ act.title }}</h3>
+  <p class="answer">{{ act.summary }}</p>
+  <table class="plan">
+    <thead><tr><th>Kind</th><th>Item</th><th>New owner</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for i in act.payload["items"] %}
+      <tr><td><span class="kind">{{ i.kind }}</span></td><td>{{ i.item }}{% if i.due %}<div class="muted">due {{ i.due }}</div>{% endif %}</td>
+          <td>{{ i.new_owner or "unassigned" }}</td><td class="muted">{{ i.reason }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Nothing depends solely on this person.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <script type="application/json" class="hl">{{ (act.payload["items"] | map(attribute="path") | sum(start=[])) | tojson }}</script>
+</div>

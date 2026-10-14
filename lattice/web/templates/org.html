@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ meta.name }} · Lattice{% endblock %}
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+{% endblock %}
+{% block crumbs %}<span class="crumb">/ <a href="/">orgs</a> / {{ meta.name }}</span>{% endblock %}
+{% block body %}
+<div id="app" data-org="{{ meta.org }}" data-off="{{ default_off | join(',') }}">
+<section class="orghead">
+  <div><h1>{{ meta.name }}</h1><p class="muted">{{ meta.industry }}{% if meta.industry and meta.description %} · {% endif %}{{ meta.description }}</p></div>
+</section>
+
+<section id="stats" hx-get="/ui/orgs/{{ meta.org }}/stats" hx-trigger="load, ingested from:body" hx-swap="innerHTML"></section>
+
+<div class="workspace">
+  <section class="card graphcard">
+    <div class="graphbar">
+      <h2>Graph</h2>
+      <div id="chips" class="chips">
+        {% for l in labels %}<button class="chip" data-label="{{ l }}" style="--c: {{ colors[l] }}">{{ l }}</button>{% endfor %}
+      </div>
+      <button id="reset" class="ghost" title="Clear highlight and refit">Reset view</button>
+    </div>
+    <div class="graphwrap">
+      <div id="cy"></div>
+      <div id="graphnote" class="graphnote"></div>
+      <aside id="detail" class="detail hidden"></aside>
+    </div>
+  </section>
+
+  <section class="side">
+    <nav class="tabs" role="tablist">
+      <button data-tab="ask" class="on">Ask</button>
+      <button data-tab="depart">What if…</button>
+      <button data-tab="pr">PR check</button>
+      <button data-tab="actions">Actions</button>
+      <button data-tab="ingest">Ingest</button>
+    </nav>
+
+    <div class="panel card" id="tab-ask">
+      <form hx-post="/ui/orgs/{{ meta.org }}/ask" hx-target="#ask-result" hx-indicator="#ask-spin" class="stack">
+        <label>Ask the brain<textarea name="question" rows="2" placeholder="Who knows the most about the Acme project?"></textarea></label>
+        <div class="row"><button class="primary">Ask</button><span id="ask-spin" class="spin htmx-indicator">thinking…</span></div>
+      </form>
+      <div id="ask-result"></div>
+    </div>
+
+    <div class="panel card hidden" id="tab-depart">
+      <form hx-post="/ui/orgs/{{ meta.org }}/depart" hx-target="#depart-result" class="stack">
+        <label>What if this person leaves?
+          <select name="name" required>
+            <option value="" disabled selected>Choose a person</option>
+            {% for p in people %}<option value="{{ p.name }}">{{ p.name }}{% if p.role %} · {{ p.role }}{% endif %}</option>{% endfor %}
+          </select></label>
+        <button class="primary">Plan the handoff</button>
+      </form>
+      <div id="depart-result"></div>
+    </div>
+
+    <div class="panel card hidden" id="tab-pr">
+      <form hx-post="/ui/orgs/{{ meta.org }}/pr" hx-target="#pr-result" class="stack">
+        <label>Changed files (one per line)<textarea name="files" rows="4" placeholder="app/core/auth.py"></textarea></label>
+        <button class="primary">Check blast radius</button>
+      </form>
+      <div id="pr-result"></div>
+    </div>
+
+    <div class="panel card hidden" id="tab-actions">
+      <div id="actions-feed" hx-get="/ui/orgs/{{ meta.org }}/actions" hx-trigger="load, ingested from:body, refresh-actions from:body"></div>
+    </div>
+
+    <div class="panel card hidden" id="tab-ingest">
+      <form hx-post="/ui/orgs/{{ meta.org }}/ingest" hx-encoding="multipart/form-data" hx-target="#ingest-result" class="stack">
+        <label>Upload files or a .zip<input type="file" name="files" multiple></label>
+        <div class="or">or</div>
+        <label>Local folder or repo path<input name="path" placeholder="/path/to/folder"></label>
+        <button class="primary">Ingest</button>
+      </form>
+      <div id="ingest-result"></div>
+    </div>
+  </section>
+</div>
+</div>
+<script src="/static/app.js"></script>
+{% endblock %}

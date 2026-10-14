@@ -1,0 +1,21 @@
+{% if job.status == "running" %}
+<div class="result" hx-get="/ui/orgs/{{ org }}/jobs/{{ job.id }}" hx-trigger="every 1s" hx-swap="outerHTML">
+  <p class="spin">Ingesting… extracting entities, resolving identities, writing the graph.</p>
+</div>
+{% elif job.status == "failed" %}
+<div class="result"><p class="err">Ingest failed: {{ job.error }}</p></div>
+{% else %}
+{% set r = job.report %}
+<div class="result">
+  <h3>Ingest complete</h3>
+  <div class="kv">
+    <div><b>{{ r.documents }}</b><span>documents</span></div><div><b>{{ r.nodes }}</b><span>nodes</span></div>
+    <div><b>{{ r.edges }}</b><span>edges</span></div><div><b>{{ r.people }}</b><span>people</span></div>
+    <div><b>{{ r.contradictions }}</b><span>contradictions</span></div><div><b>{{ r.failures|length }}</b><span>failures</span></div>
+  </div>
+  {% if r.repos %}<p class="muted">Repos: {{ r.repos | join(", ") }}</p>{% endif %}
+  {% if r.ambiguous %}<h4>Ambiguous merges ({{ r.ambiguous|length }})</h4><ul>{% for m in r.ambiguous[:8] %}<li class="muted">{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% if r.failures %}<h4>Failures</h4><ul>{% for f in r.failures[:8] %}<li class="err">{{ f }}</li>{% endfor %}</ul>{% endif %}
+  {% if r.skipped_relations %}<p class="muted">{{ r.skipped_relations|length }} relation(s) skipped (missing endpoint).</p>{% endif %}
+</div>
+{% endif %}

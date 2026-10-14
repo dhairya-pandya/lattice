@@ -1,0 +1,108 @@
+(() => {
+  const app = document.getElementById("app");
+  const org = app.dataset.org;
+  const off = new Set((app.dataset.off || "").split(",").filter(Boolean));
+  const active = new Set([...document.querySelectorAll(".chip")].map(c => c.dataset.label).filter(l => !off.has(l)));
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let cy, colors = {};
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  document.querySelectorAll(".chip").forEach(c => {
+    c.classList.toggle("on", active.has(c.dataset.label));
+    c.onclick = () => {
+      const l = c.dataset.label;
+      active.has(l) ? active.delete(l) : active.add(l);
+      c.classList.toggle("on", active.has(l));
+      loadGraph();
+    };
+  });
+
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".panel").forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + b.dataset.tab));
+  });
+
+  function style() {
+    return [
+      { selector: "node", style: { "background-color": "data(color)", label: "data(name)", color: css("--ink"), "font-size": 9,
+          "text-valign": "bottom", "text-margin-y": 3, "text-wrap": "ellipsis", "text-max-width": 90, width: "data(size)", height: "data(size)",
+          "border-width": 1, "border-color": css("--graph"), "min-zoomed-font-size": 7 } },
+      { selector: "edge", style: { width: 1, "line-color": css("--line"), "target-arrow-color": css("--line"), "target-arrow-shape": "triangle",
+          "arrow-scale": .6, "curve-style": "bezier", opacity: .8 } },
+      { selector: ".dim", style: { opacity: .12 } },
+      { selector: "edge.hl", style: { width: 3, "line-color": "#f59e0b", "target-arrow-color": "#f59e0b", opacity: 1, label: "data(rel)", "font-size": 8,
+          color: "#f59e0b", "text-background-color": css("--graph"), "text-background-opacity": .9, "text-background-padding": 2 } },
+      { selector: "node.hl", style: { "border-width": 3, "border-color": "#f59e0b", opacity: 1, "z-index": 99 } },
+      { selector: "node:selected", style: { "border-width": 3, "border-color": css("--accent") } },
+    ];
+  }
+
+  function layout() {
+    cy.layout({ name: "cose", animate: false, nodeRepulsion: 9000, idealEdgeLength: 70, gravity: .6, numIter: 800, fit: true, padding: 24 }).run();
+  }
+
+  async function loadGraph() {
+    const labels = [...active].join(",");
+    const r = await fetch(`/api/orgs/${org}/graph?labels=${encodeURIComponent(labels || "Person")}&limit=400`);
+    const g = await r.json();
+    colors = g.colors;
+    const els = [
+      ...g.nodes.map(n => ({ data: { ...n, color: colors[n.label] || "#888", size: 10 + Math.min(Math.sqrt(n.degree) * 4, 26) } })),
+      ...g.edges.map(e => ({ data: e })),
+    ];
+    if (!cy) {
+      cy = cytoscape({ container: $("#cy"), elements: els, style: style(), wheelSensitivity: .25, minZoom: .1, maxZoom: 4 });
+      cy.on("tap", "node", e => showDetail(e.target.data()));
+      cy.on("tap", e => { if (e.target === cy) $("#detail").classList.add("hidden"); });
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => cy.style(style()));
+    } else { cy.elements().remove(); cy.add(els); }
+    layout();
+    $("#graphnote").textContent = `${g.nodes.length} of ${g.total} nodes${g.capped ? " (capped, most connected first)" : ""}`;
+  }
+
+  async function showDetail(n) {
+    const box = $("#detail");
+    box.classList.remove("hidden");
+    box.innerHTML = `<p class="muted">Loading…</p>`;
+    const d = await (await fetch(`/api/orgs/${org}/node?label=${encodeURIComponent(n.label)}&key=${encodeURIComponent(n.key)}`)).json();
+    const props = Object.entries(d.properties).filter(([k]) => !["key", "payload"].includes(k))
+      .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : String(v).slice(0, 300))}</dd>`).join("");
+    const edges = d.edges.map(e => `<div class="edge">${e.direction === "out" ? "→" : "←"} <b>${esc(e.rel)}</b> ${esc(e.other.name)}
+      <span class="muted">(${esc(e.other.label)})</span>${e.quote ? `<q>${esc(e.quote)}</q>` : ""}
+      ${e.source ? `<span class="src">source: ${esc(e.source)}${e.confidence != null ? ` · confidence ${e.confidence}` : ""}</span>` : ""}</div>`).join("");
+    box.innerHTML = `<button class="x" aria-label="close">×</button><div class="lbl" style="color:${colors[d.label] || "inherit"}">${esc(d.label)}</div>
+      <h3>${esc(d.name)}</h3><dl>${props}</dl><h4>Relationships (${d.edges.length})</h4>${edges || '<p class="muted">none</p>'}`;
+    $(".x", box).onclick = () => box.classList.add("hidden");
+  }
+
+  function highlight(paths) {
+    if (!cy) return;
+    cy.elements().removeClass("hl dim");
+    if (!paths.length) return;
+    const nid = n => `${n.label}|${n.key}`;
+    const add = n => {
+      if (cy.getElementById(nid(n)).empty())
+        cy.add({ data: { id: nid(n), label: n.label, key: n.key, name: n.name, color: colors[n.label] || "#888", size: 14 } });
+    };
+    const hl = cy.collection();
+    paths.forEach(p => {
+      add(p.src); add(p.dst);
+      const eid = `${p.src.label}|${p.src.key}|${p.rel}|${p.dst.label}|${p.dst.key}`;
+      if (cy.getElementById(eid).empty())
+        cy.add({ data: { id: eid, source: nid(p.src), target: nid(p.dst), rel: p.rel } });
+      hl.merge(cy.getElementById(eid)).merge(cy.getElementById(nid(p.src))).merge(cy.getElementById(nid(p.dst)));
+    });
+    cy.elements().not(hl).addClass("dim");
+    hl.addClass("hl");
+    cy.animate({ fit: { eles: hl, padding: 60 }, duration: 350 });
+  }
+
+  document.body.addEventListener("htmx:afterSwap", e => {
+    const j = e.detail.target.querySelector("script.hl");
+    if (j) { try { highlight(JSON.parse(j.textContent)); } catch (_) {} }
+  });
+  document.body.addEventListener("ingested", loadGraph);
+  $("#reset").onclick = () => { if (cy) { cy.elements().removeClass("hl dim"); layout(); } };
+  loadGraph();
+})();

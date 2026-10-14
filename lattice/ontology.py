@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 NODE_LABELS = {
     "Person", "Team", "Client", "Project", "Document", "Decision", "Task",
-    "Commitment", "Chunk", "Action", "Repo", "File", "PR",
+    "Commitment", "Chunk", "Action", "Repo", "File", "PR", "Org",
 }
 EDGE_TYPES = {
     "MEMBER_OF", "MANAGES", "OWNS", "WORKS_ON", "ACCOUNT_FOR", "FOR_CLIENT",
@@ -22,7 +22,7 @@ _KEY_PROP = {
     "Team": "name", "Client": "name", "Project": "name", "Repo": "name",
     "Document": "path", "Decision": "summary", "Task": "title",
     "Commitment": "summary", "File": "path", "Chunk": "id", "Action": "id",
-    "PR": "number",
+    "PR": "number", "Org": "name",
 }
 
 

@@ -1,0 +1,8 @@
+{% if not actions %}<p class="muted">No actions yet. Ingest documents with conflicting decisions, or run a handoff or PR check.</p>{% endif %}
+<ul class="feed">
+{% for a in actions %}
+  <li><span class="kind">{{ a.kind.replace("_", " ") }}</span><b>{{ a.title }}</b>
+    <p>{{ a.summary }}</p>
+    <span class="muted">{{ a.created_at[:16].replace("T", " ") }}{% if a.concerns %} · concerns {{ a.concerns[:4] | map(attribute="name") | join(", ") }}{% endif %}</span></li>
+{% endfor %}
+</ul>
