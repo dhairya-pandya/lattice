@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}{{ meta.name }} · Lattice{% endblock %}
+{% block title %}{{ meta.name }} - Lattice{% endblock %}
 {% block head %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
 <script src="https://unpkg.com/layout-base@2.0.1/layout-base.js"></script>
 <script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>
 <script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>
 {% endblock %}
-{% block crumbs %}<span class="crumb">/ <a href="/">orgs</a> / {{ meta.name }}</span>{% endblock %}
+{% block crumbs %}<span class="crumb"><a href="/">Organizations</a> / {{ meta.name }}</span>{% endblock %}
 {% block body %}
 <div id="app" data-org="{{ meta.org }}" data-off="{{ default_off | join(',') }}">
 <section class="orghead">
-  <div><h1>{{ meta.name }}</h1><p class="muted">{{ meta.industry }}{% if meta.industry and meta.description %} · {% endif %}{{ meta.description }}</p></div>
+  <div><h1>{{ meta.name }}</h1><p class="muted">{{ meta.industry }}{% if meta.industry and meta.description %}. {% endif %}{{ meta.description }}</p></div>
 </section>
 
 <section id="stats" hx-get="/ui/orgs/{{ meta.org }}/stats" hx-trigger="load, ingested from:body" hx-swap="innerHTML"></section>
@@ -18,9 +18,9 @@
 <div class="workspace">
   <section class="card graphcard">
     <div class="graphbar">
-      <h2>Graph</h2>
+      <h2>Map</h2>
       <div id="chips" class="chips">
-        {% for l in labels %}<button class="chip" data-label="{{ l }}" style="--c: {{ colors[l] }}">{{ l }}</button>{% endfor %}
+        {% for l in labels %}<button class="chip" data-label="{{ l }}" style="--c: var(--c-{{ l }})"><span class="dot num" data-count="{{ l }}">0</span>{{ l }}</button>{% endfor %}
       </div>
       <button id="focus" class="ghost on" title="Fade everything except the answer subgraph" aria-pressed="true">Focus answer</button>
       <button id="reset" class="ghost" title="Clear highlight and refit">Reset view</button>
@@ -33,7 +33,7 @@
   </section>
 
   <section class="side">
-    <nav class="tabs" role="tablist">
+    <nav class="tabs" role="tablist" aria-label="Route planner">
       <button data-tab="ask" class="on">Ask</button>
       <button data-tab="depart">What if…</button>
       <button data-tab="pr">PR check</button>
@@ -43,7 +43,7 @@
 
     <div class="panel card" id="tab-ask">
       <form hx-post="/ui/orgs/{{ meta.org }}/ask" hx-target="#ask-result" hx-indicator="#ask-spin" class="stack">
-        <label>Ask the brain<textarea name="question" rows="2" placeholder="Who knows the most about the Acme project?"></textarea></label>
+        <label>Where do you want to go?<textarea name="question" rows="2" placeholder="Who knows the most about Acme Retail?"></textarea></label>
         <div class="row"><button class="primary">Ask</button><span id="ask-spin" class="spin htmx-indicator">thinking…</span></div>
       </form>
       <div id="ask-result"></div>
@@ -54,7 +54,7 @@
         <label>What if this person leaves?
           <select name="name" required>
             <option value="" disabled selected>Choose a person</option>
-            {% for p in people %}<option value="{{ p.name }}">{{ p.name }}{% if p.role %} · {{ p.role }}{% endif %}</option>{% endfor %}
+            {% for p in people %}<option value="{{ p.name }}">{{ p.name }}{% if p.role %}, {{ p.role }}{% endif %}</option>{% endfor %}
           </select></label>
         <button class="primary">Plan the handoff</button>
       </form>

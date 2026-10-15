@@ -1,9 +1,9 @@
 <div class="result">
   <h3>{{ act.title }}</h3>
-  <p><span class="risk risk-{{ act.payload.risk }}">{{ act.payload.risk }} risk</span></p>
+  <p><span class="risk risk-{{ act.payload.risk }}">{{ act.payload.risk|capitalize }} risk</span></p>
   <p class="answer">{{ act.summary }}</p>
   {% if act.payload.reviewers %}<h4>Suggested reviewers</h4><ul>{% for r in act.payload.reviewers %}<li><b>{{ r.person }}</b> <span class="muted">{{ r.why | join("; ") }}</span></li>{% endfor %}</ul>{% endif %}
-  {% if act.payload.dependents %}<h4>Dependent files</h4><ul>{% for d in act.payload.dependents[:10] %}<li><code>{{ d.file }}</code> <span class="muted">{{ d.depth }} hop{{ 's' if d.depth != 1 }}</span></li>{% endfor %}</ul>{% endif %}
+  {% if act.payload.dependents %}<h4>Dependent files</h4><ul>{% for d in act.payload.dependents[:10] %}<li><code>{{ d.file }}</code> <span class="muted">{{ d.depth }} hop{{ 's' if d.depth != 1 }} away</span></li>{% endfor %}</ul>{% endif %}
   {% if act.payload.decisions %}<h4>Related decisions</h4><ul>{% for d in act.payload.decisions %}<li>{{ d.decision }} <span class="muted">{{ d.date }}</span></li>{% endfor %}</ul>{% endif %}
   {% if act.payload.unmatched %}<p class="muted">Not in the graph: {{ act.payload.unmatched | join(", ") }}</p>{% endif %}
 </div>

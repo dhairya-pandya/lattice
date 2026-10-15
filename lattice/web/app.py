@@ -28,11 +28,24 @@ HERE = Path(__file__).parent
 GRAPH_CAP = 400
 HIDDEN_BY_DEFAULT = {"Chunk", "Org", "Document", "Task"}
 LABEL_COLORS = {
-    "Person": "#5eead4", "Team": "#38bdf8", "Client": "#fbbf24", "Project": "#a78bfa",
-    "Document": "#94a3b8", "Decision": "#fb7185", "Task": "#f97316", "Commitment": "#facc15",
-    "Chunk": "#64748b", "Action": "#e879f9", "Repo": "#4ade80", "File": "#22d3ee",
-    "PR": "#f472b6", "Org": "#ffffff",
+    "Person": "#D7262E", "Team": "#7A4DA3", "Client": "#E8A300", "Project": "#2A6FDB",
+    "Decision": "#1E9E5A", "Commitment": "#EF7A1A", "File": "#0F8C8C", "PR": "#C2338B",
+    "Repo": "#8A5A2B", "Document": "#8C96A3", "Task": "#7E8F2A", "Action": "#18202E",
+    "Chunk": "#B4BCC4", "Org": "#18202E",
 }
+
+
+def routes(paths) -> list[list[dict]]:
+    """Chain edges into routes: [{'node':{...}, 'rel': str|None}] where rel is the edge leading to the next stop."""
+    out: list[list[dict]] = []
+    for p in paths or []:
+        src, dst = p["src"], p["dst"]
+        if out and out[-1][-1]["node"].get("key") == src.get("key") and out[-1][-1]["node"].get("label") == src.get("label"):
+            out[-1][-1]["rel"] = p["rel"]
+            out[-1].append({"node": dst, "rel": None})
+        else:
+            out.append([{"node": src, "rel": p["rel"]}, {"node": dst, "rel": None}])
+    return out
 
 
 def rich(text: str, cites: bool = True) -> Markup:
@@ -107,6 +120,7 @@ def create_app(provider: str | None = None) -> FastAPI:
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.globals["colors"] = LABEL_COLORS
     templates.env.filters["rich"] = rich
+    templates.env.filters["routes"] = routes
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     stores: dict[str, Store] = {}
     jobs = Jobs()
@@ -134,7 +148,12 @@ def create_app(provider: str | None = None) -> FastAPI:
         out = []
         for o in list_orgs():
             try:
-                out.append(org_meta(o))
+                m = org_meta(o)
+                try:
+                    m["nodes"] = store(o).rows("MATCH (n) WHERE NOT n:Org RETURN count(n)")[0][0]
+                except Exception:
+                    m["nodes"] = None
+                out.append(m)
             except Exception:
                 out.append({"org": o, "name": o, "description": "", "industry": "", "created_at": ""})
         return out
@@ -338,14 +357,14 @@ def create_app(provider: str | None = None) -> FastAPI:
     @app.post("/ui/orgs/{org}/ask", response_class=HTMLResponse)
     def ui_ask(request: Request, org: str, question: str = Form("")):
         if not question.strip():
-            return HTMLResponse('<p class="muted">Type a question first.</p>')
+            return HTMLResponse('<p class="muted">Type a question first, then press Ask.</p>')
         return page(request, "_ask.html", a=agent(org).ask(question), q=question)
 
     @app.post("/ui/orgs/{org}/depart", response_class=HTMLResponse)
     def ui_depart(request: Request, org: str, name: str = Form("")):
         act = agent(org).departure(name)
         if act is None:
-            return HTMLResponse(f'<p class="err">No person matches “{name}”.</p>')
+            return HTMLResponse(f'<p class="err">No person matches “{name}”. Pick someone from the list.</p>')
         return page(request, "_depart.html", act=act)
 
     @app.post("/ui/orgs/{org}/pr", response_class=HTMLResponse)

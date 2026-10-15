@@ -1,29 +1,30 @@
 {% extends "base.html" %}
 {% block body %}
 <section class="hero">
-  <h1>Everything your company knows,<br><em>as a graph you can question.</em></h1>
-  <p class="lede">Feed Lattice documents, chats and repos. It builds a knowledge graph of people, clients, decisions and code, then answers with the path and the quote that prove it.</p>
+  <h1>Ask how your company fits together.</h1>
+  <p class="lede">Upload documents and repos. Lattice maps people, clients, projects and decisions into a graph that you and your AI agents can query.</p>
 </section>
 <div class="cols">
-  <section class="card">
-    <h2>Organisations</h2>
+  <section>
+    <h2>Organizations</h2>
     {% if orgs %}
-    <ul class="orgs">
+    <ul class="index">
       {% for o in orgs %}
-      <li><a href="/orgs/{{ o.org }}"><strong>{{ o.name }}</strong>
-        <span class="muted">{{ o.industry or "no industry set" }}</span>
-        {% if o.description %}<span class="desc">{{ o.description }}</span>{% endif %}</a></li>
+      <li><a href="/orgs/{{ o.org }}"><span class="bullet" style="--c: var(--c-{{ ['Person','Team','Client','Project','Decision','Commitment','File','PR','Repo','Task'][loop.index0 % 10] }})"></span>
+        <strong>{{ o.name }}</strong>
+        {% if o.nodes is not none %}<span class="cnt num">{{ o.nodes }}<small>nodes</small></span>{% endif %}
+        <span class="desc">{{ o.description or o.industry or "No description yet." }}</span></a></li>
       {% endfor %}
     </ul>
-    {% else %}<p class="muted">No organisations yet. Create one to begin.</p>{% endif %}
+    {% else %}<p class="muted">No organizations yet. Create one to start mapping your company.</p>{% endif %}
   </section>
   <section class="card">
-    <h2>New organisation</h2>
+    <h2>New organization</h2>
     <form method="post" action="/ui/orgs" class="stack">
       <label>Name<input name="name" required placeholder="Northwind Studio"></label>
       <label>What does the company do?<textarea name="description" rows="3" placeholder="A 14-person design and engineering agency building web products for clients."></textarea></label>
       <label>Industry<input name="industry" placeholder="Agency / consulting"></label>
-      <button class="primary">Create</button>
+      <button class="primary">Create organization</button>
     </form>
   </section>
 </div>

@@ -1,25 +1,25 @@
 {% set bf = act.payload["bus_factor"] %}
 <div class="result handoff">
   <div class="bus">
-    <div class="bf-head">{{ act.payload["person"] }} leaving orphans</div>
+    <div class="bf-head">{{ act.payload["person"] }} leaving orphans {{ act.payload["items"]|length }} item{{ "s" if act.payload["items"]|length != 1 }}</div>
     <div class="bf-nums">
-      <span><b>{{ bf.clients }}</b> client{{ 's' if bf.clients != 1 }}</span>
-      <span><b>{{ bf.files }}</b> file{{ 's' if bf.files != 1 }}</span>
-      <span><b>{{ bf.commitments }}</b> open commitment{{ 's' if bf.commitments != 1 }}</span>
-      {% if bf.tasks %}<span><b>{{ bf.tasks }}</b> task{{ 's' if bf.tasks != 1 }}</span>{% endif %}
+      <span><b class="num">{{ bf.clients }}</b> client{{ 's' if bf.clients != 1 }}</span>
+      <span><b class="num">{{ bf.files }}</b> file{{ 's' if bf.files != 1 }}</span>
+      <span><b class="num">{{ bf.commitments }}</b> open commitment{{ 's' if bf.commitments != 1 }}</span>
+      {% if bf.tasks %}<span><b class="num">{{ bf.tasks }}</b> task{{ 's' if bf.tasks != 1 }}</span>{% endif %}
     </div>
   </div>
   <details class="narr"><summary>Narrative summary</summary><p class="answer">{{ act.summary }}</p></details>
   <div class="tablewrap">
   <table class="plan">
-    <thead><tr><th>Item · type</th><th>Why at risk</th><th>Suggested new owner · evidence</th></tr></thead>
+    <thead><tr><th>Item</th><th>Why at risk</th><th>Suggested new owner</th></tr></thead>
     <tbody>
     {% for i in act.payload["items"] %}
-      <tr><td class="item"><span class="kind k-{{ i.kind }}">{{ i.kind }}</span><div>{{ i.item }}</div>{% if i.due %}<div class="muted">due {{ i.due }}</div>{% endif %}</td>
+      <tr><td class="item"><span class="kind"><span class="bullet" style="--c: var(--c-{{ i.kind|capitalize if i.kind != 'pr' else 'PR' }})"></span>{{ i.kind }}</span><div class="item-name">{{ i.item }}</div>{% if i.due %}<div class="muted">due {{ i.due }}</div>{% endif %}</td>
           <td class="muted">{{ i.risk }}</td>
           <td><strong>{{ i.new_owner or "unassigned" }}</strong><div class="muted why">{{ i.reason }}</div>
           <div class="ev">{% if i.path %}<details><summary>evidence: {{ i.path|length }} link{{ 's' if i.path|length != 1 }}</summary><div class="chain">{% for e in i.path %}<div><code>{{ e.src.name }}</code> <span class="rel">{{ e.rel }}</span> <code>{{ e.dst.name }}</code></div>{% endfor %}</div></details>{% else %}<span class="muted">evidence: shared work</span>{% endif %}</div></td></tr>
-    {% else %}<tr><td colspan="5" class="muted">Nothing depends solely on this person.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="3" class="muted">Nothing depends solely on this person.</td></tr>{% endfor %}
     </tbody>
   </table>
   </div>

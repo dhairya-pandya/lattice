@@ -1,11 +1,8 @@
 <div class="strip">
-  <div class="big"><b>{{ s.total_nodes }}</b><span>nodes</span></div>
-  <div class="big"><b>{{ s.total_edges }}</b><span>edges</span></div>
-  <div class="counts">
-    {% for l, n in s.nodes.items() %}<span class="pill" style="--c: {{ colors.get(l, '#888') }}"><i></i>{{ l }} <b>{{ n }}</b></span>{% endfor %}
-  </div>
+  <div class="big"><b class="num">{{ s.total_nodes }}</b><span>nodes</span></div>
+  <div class="big"><b class="num">{{ s.total_edges }}</b><span>edges</span></div>
   {% if s.key_people %}
-  <div class="people"><span class="muted">Key people</span>
-    {% for p in s.key_people[:6] %}<span class="person" title="{{ p.role or '' }} · PageRank {{ p.score }}">{{ p.person }}</span>{% endfor %}
+  <div class="people"><strong>Busiest stations</strong>
+    <ol>{% for p in s.key_people[:5] %}<li title="{{ p.role or '' }}, PageRank {{ p.score }}"><span class="bullet"></span>{{ p.person }}</li>{% endfor %}</ol>
   </div>{% endif %}
 </div>
