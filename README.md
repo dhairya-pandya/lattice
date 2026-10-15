@@ -21,7 +21,7 @@ Vector search over documents does not close it. The questions that matter are ab
 - **PR check.** Give it changed files; get dependents, codeowners, suggested reviewers and related decisions.
 - **Contradiction alerts.** After each ingest, newer decisions that reverse older ones raise an `Action`.
 - **MCP server.** The same tools for Claude Code, Cursor or any MCP client.
-- **Web UI.** Graph view with provenance, ask box that highlights the returned paths, and all of the above.
+- **Web UI.** Graph view with provenance, an ask box with cited answers, the Cypher that ran and a Focus answer toggle, a What if… handoff table, PR check, Actions feed and ingest.
 
 ## Architecture
 
@@ -89,10 +89,11 @@ MATCH p = (d:File)-[:IMPORTS*1..4]->(x:File) WHERE x.key IN $ks AND NOT d.key IN
 WITH d, min(length(p)) AS dist RETURN d.key, d.path, dist ORDER BY dist, d.key
 ```
 
-**Bus factor**: files only the leaver authored.
+**Bus factor**: files only the leaver authored (empty and docstring-only files are skipped).
 
 ```cypher
-MATCH (p:Person {key: $k})-[a:AUTHORED]->(f:File) OPTIONAL MATCH (o:Person)-[:AUTHORED]->(f) WHERE o <> p
+MATCH (p:Person {key: $k})-[a:AUTHORED]->(f:File) WHERE NOT coalesce(f.trivial, false)
+OPTIONAL MATCH (o:Person)-[:AUTHORED]->(f) WHERE o <> p
 WITH f, a.commits AS commits, count(o) AS others RETURN f.key, f.path, commits, others ORDER BY commits DESC
 ```
 
@@ -215,13 +216,15 @@ Tools: `who_knows`, `why_decided`, `impact_of`, `departure_impact`, `open_commit
 
 ## Demo script (3 minutes)
 
-1. **The problem (20s).** 75% of developers lose 5+ hours a week looking for context, and 61% say it lives in people's heads.
-2. **Build the brain (30s).** Show the Northwind folder: docs, chats, emails, a git repo. Run `lattice ingest northwind data/northwind`, open the UI. Point at the stats strip and the graph, and click a person to show the quotes behind each edge.
-3. **Ask (40s).** "Who knows the most about the Acme client?" The answer cites sources and the returned paths light up in the graph. Open the Cypher that ran.
-4. **What if Raj leaves? (40s).** Pick him in the picker. The handoff plan lists the clients, files and commitments that lose their owner, each with a proposed new owner and the reason.
-5. **PR check (20s).** Paste `northwind/auth.py`. See the dependents, codeowners and decisions before anyone merges.
-6. **Actions and contradictions (15s).** Open the Actions feed: the contradiction raised at ingest and the plans just generated.
-7. **Agents (15s).** In Claude Code with the MCP config above, ask the same question and show the same paths.
+Setup: FalkorDB running, `uv run lattice ingest northwind data/northwind`, `uv run lattice serve`, UI open on the Northwind org.
+
+1. **The problem (20s).** 75% of developers lose 5+ hours a week looking for context, and 61% say it lives in people's heads. Coding agents make it worse.
+2. **Build the brain (25s).** Show the Northwind folder: docs, chats, emails, a git repo. Point at the stats strip and the graph, then click a person to show the quotes behind each edge.
+3. **Ask (40s).** In the **Ask** tab: "Who knows the most about the Acme client?" The answer is cited: each claim carries a document and quote, or the git history behind it. Open **Tools used and Cypher** to show the exact queries that ran. Toggle **Focus answer** and the graph fades everything except the returned paths.
+4. **What if Raj leaves? (40s).** Open the **What if…** tab, pick Raj Patel, and click **Plan the handoff**. The headline is the bus factor: how many clients, files and open commitments he orphans. Below it the handoff table lists each item, why it is at risk, and a suggested new owner with the evidence path. Empty `__init__.py` files are ignored.
+5. **PR check (15s).** In the **PR check** tab paste `northwind/auth.py`. See the dependents, codeowners, suggested reviewers and related decisions before anyone merges.
+6. **Actions feed (10s).** Open the **Actions** tab: the contradiction raised at ingest, plus the handoff plan and PR review just generated, all stored as `Action` nodes.
+7. **The MCP moment (30s).** Switch to Claude Code (or Cursor) with the MCP config above, which runs `lattice-mcp --org northwind`. Ask it: "what breaks if I change northwind/loyalty/points.py?" It calls `impact_of` against the same graph, and answers with the dependents, owners and any decisions tied to the file, citing the same paths the UI shows. The agent is now grounded in the company brain, not guessing from the files it can see.
 
 ## Evals
 
