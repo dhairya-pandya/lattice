@@ -226,13 +226,15 @@ class Tools:
         res["clients_without_owner"] = [r[1] for r in rows if r[2] == 0]
         edges([r[:2] for r in rows], "ACCOUNT_FOR", "Client")
         # bus factor: files only this person authored
-        q = ("MATCH (p:Person {key: $k})-[a:AUTHORED]->(f:File) OPTIONAL MATCH (o:Person)-[:AUTHORED]->(f) WHERE o <> p "
+        q = ("MATCH (p:Person {key: $k})-[a:AUTHORED]->(f:File) WHERE NOT coalesce(f.trivial, false) "
+             "OPTIONAL MATCH (o:Person)-[:AUTHORED]->(f) WHERE o <> p "
              "WITH f, a.commits AS commits, count(o) AS others RETURN f.key, f.path, commits, others ORDER BY commits DESC")
         rows = self._run(log, q, k=k)
         res["files_authored"] = len(rows)
         res["sole_author_files"] = [r[1] for r in rows if r[3] == 0]
         edges([r[:2] for r in rows if r[3] == 0], "AUTHORED", "File")
-        q = ("MATCH (p:Person {key: $k})-[:CODEOWNER]->(f:File) OPTIONAL MATCH (o:Person)-[:CODEOWNER]->(f) WHERE o <> p "
+        q = ("MATCH (p:Person {key: $k})-[:CODEOWNER]->(f:File) WHERE NOT coalesce(f.trivial, false) "
+             "OPTIONAL MATCH (o:Person)-[:CODEOWNER]->(f) WHERE o <> p "
              "WITH f, count(o) AS others WHERE others = 0 RETURN f.key, f.path")
         rows = self._run(log, q, k=k)
         res["sole_codeowner_files"] = [r[1] for r in rows]

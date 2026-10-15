@@ -190,7 +190,7 @@ def _repo_into(w: _Writer, res: Resolution, facts: RepoFacts, source: str):
     repo = w.node("Repo", facts.name)
     prov = Provenance(source=source, confidence=1.0)
     for f in facts.files:
-        fn = w.node("File", f.path, {"module": f.module, "path": f.path})
+        fn = w.node("File", f.path, {"module": f.module, "path": f.path, "trivial": f.trivial})
         w.edge(fn, "IN_REPO", repo, prov=prov)
         for imp in f.imports:
             w.edge(fn, "IMPORTS", w.node("File", imp, {"path": imp}), prov=prov)

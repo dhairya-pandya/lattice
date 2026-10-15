@@ -23,6 +23,7 @@ class FileFacts(BaseModel):
     imports: list[str] = Field(default_factory=list)       # repo file paths
     authors: list[AuthorStat] = Field(default_factory=list)  # most commits first
     owners: list[str] = Field(default_factory=list)         # CODEOWNERS handles
+    trivial: bool = False                                   # empty or docstring-only
 
 
 class RepoFacts(BaseModel):
@@ -34,6 +35,16 @@ class RepoFacts(BaseModel):
 def module_name(path: str) -> str:
     m = path[:-3].replace("/", ".")
     return m[: -len(".__init__")] if m.endswith(".__init__") else m
+
+
+def is_trivial(source: str) -> bool:
+    """True for files with no code: empty, comments only, or just a docstring."""
+    try:
+        body = ast.parse(source).body
+    except SyntaxError:
+        return False
+    return all(isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+               for n in body)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -130,7 +141,8 @@ def analyze_repo(path: str | Path, name: str | None = None) -> RepoFacts:
     files = []
     for f in py:
         stats = sorted(auth.get(f, {}).values(), key=lambda s: (-s.commits, s.email))
-        files.append(FileFacts(path=f, module=module_name(f),
-                               imports=resolve_imports((repo / f).read_text(), f, modules),
+        src = (repo / f).read_text()
+        files.append(FileFacts(path=f, module=module_name(f), trivial=is_trivial(src),
+                               imports=resolve_imports(src, f, modules),
                                authors=stats, owners=owners_for(rules, f)))
     return RepoFacts(name=name or repo.name, files=files, codeowners=rules)
