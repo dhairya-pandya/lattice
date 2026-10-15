@@ -59,10 +59,13 @@ def test_departure_star_and_contradiction(synth):
     assert any(len(p["aliases"]) >= 3 for p in truth["people"])
 
 
-def test_messy_mode_is_prose_with_same_truth(tmp_path):
+def test_messy_mode_is_prose_with_same_truth(synth, tmp_path):
+    import random
     import re
-    clean, messy = tmp_path / "c", tmp_path / "m"
-    tc, tm = generate(clean), generate(messy, messy=True)
+    from lattice import synth as S
+    _, tc = synth
+    messy = tmp_path / "m"
+    tm = generate(messy, messy=True)
     assert tm["messy"] and not tc["messy"]
     assert tc["decisions"] == tm["decisions"] and tc["commitments"] == tm["commitments"]   # same world, same truth
     assert len(tm["documents"]) == len(tc["documents"])
@@ -71,5 +74,5 @@ def test_messy_mode_is_prose_with_same_truth(tmp_path):
     assert "We agreed to move to Next.js" in text
     assert (messy / "docs/roster.csv").read_text().startswith("Full Name,")
     again = tmp_path / "m2"
-    generate(again, messy=True)
+    S.gen_docs_messy(again, random.Random(S.SEED + 1))   # docs only: no need to rebuild the git repo
     assert (messy / "docs/decision_log.md").read_text() == (again / "docs/decision_log.md").read_text()
