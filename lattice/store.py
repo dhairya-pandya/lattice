@@ -71,6 +71,49 @@ class Store:
             {"ak": src[1], "bk": dst[1], "props": p})
         return bool(res.result_set and res.result_set[0][0])
 
+    BATCH = 500
+
+    def upsert_nodes(self, label: str, rows: list[tuple[str, dict]]):
+        """Batched MERGE of many nodes of one label: rows = [(key, props)]. Idempotent like upsert_node."""
+        if label not in NODE_LABELS:
+            raise ValueError(f"unknown label {label}")
+        for i in range(0, len(rows), self.BATCH):
+            batch = [{"key": k, "props": p} for k, p in rows[i:i + self.BATCH]]
+            self.query(f"UNWIND $rows AS row MERGE (n:{label} {{key: row.key}}) SET n += row.props", {"rows": batch})
+
+    def upsert_edges(self, src_label: str, rel: str, dst_label: str,
+                     rows: list[tuple[str, str, dict]]) -> int:
+        """Batched MERGE of many edges of one (src label, rel, dst label): rows = [(src key, dst key, props)].
+        Returns how many rows had both endpoints (rows with a missing endpoint are skipped, as upsert_edge does)."""
+        if rel not in EDGE_TYPES:
+            raise ValueError(f"unknown edge type {rel}")
+        for lbl in (src_label, dst_label):
+            if lbl not in NODE_LABELS:
+                raise ValueError(f"unknown label {lbl}")
+        done = 0
+        for i in range(0, len(rows), self.BATCH):
+            batch = [{"a": a, "b": b, "props": p} for a, b, p in rows[i:i + self.BATCH]]
+            res = self.query(
+                f"UNWIND $rows AS row MATCH (a:{src_label} {{key: row.a}}), (b:{dst_label} {{key: row.b}}) "
+                f"MERGE (a)-[r:{rel}]->(b) SET r += row.props RETURN count(r)", {"rows": batch})
+            done += res.result_set[0][0] if res.result_set else 0
+        return done
+
+    @staticmethod
+    def edge_props(props: dict | None, prov: Provenance | None) -> dict:
+        p = dict(props or {})
+        if prov:
+            p.update(source=prov.source, quote=prov.quote, confidence=prov.confidence,
+                     observed_at=prov.observed_at or datetime.now(timezone.utc).isoformat())
+        return p
+
+    def set_embeddings(self, vectors: dict[str, list[float]]):
+        items = list(vectors.items())
+        for i in range(0, len(items), 200):
+            batch = [{"k": k, "v": v} for k, v in items[i:i + 200]]
+            self.query("UNWIND $rows AS row MATCH (c:Chunk {key: row.k}) SET c.embedding = vecf32(row.v)",
+                       {"rows": batch})
+
     def ensure_indexes(self, embedding_dim: int | None = None):
         """Range index on key per label; full-text on names. Vector index on Chunk.embedding if dim given."""
         for lbl in NODE_LABELS:

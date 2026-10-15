@@ -72,13 +72,27 @@ class _Writer:
         self.edges.append((a, rel, b, props or {}, prov))
 
     def flush(self) -> tuple[int, int, list[str]]:
+        """Write everything with UNWIND batches: one query per label / edge type instead of one per node or edge."""
+        by_label: dict[str, list[tuple[str, dict]]] = defaultdict(list)
         for (label, key), props in self.nodes.items():
-            self.store.upsert_node(label, key, props)
-        skipped = []
+            by_label[label].append((key, props))
+        for label, rows in by_label.items():
+            self.store.upsert_nodes(label, rows)
+        groups: dict[tuple[str, str, str], list[tuple[str, str, dict]]] = defaultdict(list)
         for a, rel, b, props, prov in self.edges:
-            if not self.store.upsert_edge(a, rel, b, props, prov):
-                skipped.append(f"{a[1]} -{rel}-> {b[1]}")
-        return len(self.nodes), len(self.edges) - len(skipped), skipped
+            groups[(a[0], rel, b[0])].append((a[1], b[1], self.store.edge_props(props, prov)))
+        skipped, written = [], 0
+        for (sl, rel, dl), rows in groups.items():
+            n = self.store.upsert_edges(sl, rel, dl, rows)
+            if n < len(rows):   # some endpoint is missing: find which rows, one by one
+                n = 0
+                for ak, bk, p in rows:
+                    if self.store.upsert_edge((sl, ak), rel, (dl, bk), p):
+                        n += 1
+                    else:
+                        skipped.append(f"{ak} -{rel}-> {bk}")
+            written += n
+        return len(self.nodes), written, skipped
 
 
 def ingest_folder(org: str, path: str | Path, provider: Provider | None = None,
@@ -165,8 +179,7 @@ def ingest_folder(org: str, path: str | Path, provider: Provider | None = None,
     store.ensure_indexes(getattr(provider, "dim", len(vectors[0]) if vectors else None))
     vecs = {k: p.pop("_vec") for k, p in w.nodes.items() if k[0] == "Chunk"}
     report.nodes, report.edges, report.skipped_relations = w.flush()
-    for (_, ck), v in vecs.items():
-        store.query("MATCH (c:Chunk {key: $k}) SET c.embedding = vecf32($v)", {"k": ck, "v": v})
+    store.set_embeddings({ck: v for (_, ck), v in vecs.items()})
     # post-ingest: flag decisions that contradict earlier ones
     from .playbooks import Playbooks
     report.contradictions = len(Playbooks(store, provider).check_contradictions())

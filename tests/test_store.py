@@ -66,3 +66,18 @@ def test_connection_survives_gc_and_big_replies(store):
         gc.collect()
         assert len(store.rows("MATCH (n:Task) RETURN n")) == 300
     assert store.db.connection.connection_pool.connection_kwargs["protocol"] == 2
+
+
+def test_batched_upserts_are_idempotent_and_skip_missing_endpoints(store):
+    people = [(f"p{i}", {"name": f"P{i}"}) for i in range(1200)]       # more than one batch
+    store.upsert_nodes("Person", people)
+    store.upsert_nodes("Person", people)
+    store.upsert_nodes("Client", [("acme", {"name": "Acme"})])
+    rows = [(f"p{i}", "acme", {"confidence": 1.0}) for i in range(1200)] + [("ghost", "acme", {})]
+    assert store.upsert_edges("Person", "ACCOUNT_FOR", "Client", rows) == 1200
+    assert store.upsert_edges("Person", "ACCOUNT_FOR", "Client", rows) == 1200
+    assert store.rows("MATCH (p:Person) RETURN count(p)") == [[1200]]
+    assert store.rows("MATCH ()-[r:ACCOUNT_FOR]->() RETURN count(r)") == [[1200]]
+    store.set_embeddings({})
+    with pytest.raises(ValueError):
+        store.upsert_edges("Person", "NOPE", "Client", rows)
