@@ -17,3 +17,29 @@ def test_evals_scores(world, world_dir):
     assert t["contradictions"] == {"detected": 1.0, "false_alerts": 0}
     table = evals.format_table(m)
     assert "ENTITIES" in table and "ACCOUNT_FOR" in table and "contradiction_found" in table
+
+
+def test_fuzzy_map_matches_paraphrases_one_to_one():
+    m = evals._fuzzy_map(["move storefront frontend next.js drop hydrogen", "use shopify hydrogen storefront frontend"],
+                         ["move the storefront frontend to next.js and drop hydrogen",
+                          "use shopify hydrogen for the storefront frontend"])
+    assert set(m.values()) == {"move the storefront frontend to next.js and drop hydrogen",
+                               "use shopify hydrogen for the storefront frontend"} and len(m) == 2
+
+
+def test_messy_scores_drop_for_the_rule_based_provider(tmp_path):
+    import json
+    import uuid
+    from lattice import synth
+    from lattice.store import Store
+    synth.generate(tmp_path, messy=True)
+    org = f"m{uuid.uuid4().hex[:8]}"
+    try:
+        m = evals.run(org, tmp_path, FakeProvider(), messy=True)
+        # the fake provider only understands the labelled formats, so prose documents must hurt it
+        assert m["entities"]["decisions"]["recall"] < 0.5
+        assert m["entities"]["commitments"]["recall"] < 0.5
+        assert m["tools"]["who_knows_clients"]["top1"] < 1.0
+        assert m["tools"]["contradictions"]["detected"] == 0.0
+    finally:
+        Store(org).delete()

@@ -518,12 +518,190 @@ def gen_docs(out: Path, rng: random.Random) -> dict:
     return {"docs": truth_docs, "decision_doc": decision_doc, "tasks": task_list}
 
 
-def generate(out_dir: str | Path) -> dict:
+# ---------------------------------------------------------------- messy documents
+# The same world, written the way people actually write: prose, no "Decision:" labels, mixed date formats,
+# inconsistent name forms and the odd typo. Ground truth is identical to the clean corpus.
+MESSY_DEC = {
+    "D1": "After comparing options {o} settled on Shopify Hydrogen for the storefront frontend, since it is the fastest route to a branded storefront on the client's existing Shopify plan.",
+    "D2": "{o} said we will host the patient portal in AWS eu-west-1 because Helio needs EU data residency for patient records.",
+    "D3": "{o} wants live vehicle tracking over WebSockets, polling would not hit the five second freshness target.",
+    "D4": "We will use an outside verification vendor to collect KYC documents ({o}'s call), as Pinnacle compliance does not want to hold raw ID scans.",
+    "D5": "{o} is keeping the loyalty points ledger in Postgres instead of Redis, as points behave like money and need transactional guarantees.",
+    "D6": "Everyone agreed to go trunk-based with code review required on every change ({o} to drive), since long-lived branches caused painful merges on the storefront.",
+    "D7": "{o} confirmed Raj remains the single point of contact for Acme Retail and Helio Health until the end of Q4, because both clients asked for one consistent contact.",
+    "D8": "Loyalty points will expire after a year, {o} noted, because Acme legal wants the points liability bounded.",
+    "D9": "We agreed to move to Next.js and drop Hydrogen for the storefront frontend because Hydrogen could not support the loyalty widgets without a fork ({o} made the call).",
+    "D10": "{o} capped the fleet dashboard refresh at 5 seconds, faster refresh rates overloaded the tracker service.",
+    "D11": "The onboarding flow will launch in two phases per {o}: identity checks first, account funding second.",
+    "D12": "{o} decided we pause taking on new clients until Q1 2027 because delivery capacity is stretched across five active projects.",
+    "D13": "Points expiry will ship as part of loyalty API v2, {o} said, since the expiry rules rely on the new ledger schema.",
+}
+MESSY_COMMIT = {
+    "C0": "We promised Acme Retail the storefront wireframes by {d}, {o} owns it.",
+    "C1": "{o} committed to getting the points service staging build to Acme Retail by {d}.",
+    "C2": "We still owe Acme Retail a revised timeline, due {d} ({o}).",
+    "C3": "{o} will get the HIPAA audit pack over to Helio Health by {d}.",
+    "C4": "We agreed with Acme Retail to complete the storefront UAT sign-off by {d}, owner {o}.",
+    "C5": "{o} has promised Acme Retail that loyalty points API v2 will be delivered by {d}.",
+    "C6": "{o} told Globex Logistics the dashboard beta would be delivered by {d}.",
+    "C7": "Onboarding phase one goes to Pinnacle Bank by {d}, {o} is accountable.",
+}
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
+
+
+def typo(rng: random.Random, s: str) -> str:
+    words = s.split()
+    i = max(range(len(words)), key=lambda j: len(words[j]))
+    w = words[i]
+    if len(w) > 4:
+        j = rng.randint(1, len(w) - 3)
+        w = w[:j] + w[j + 1] + w[j] + w[j + 2:]
+    words[i] = w
+    return " ".join(words)
+
+
+def mention(rng: random.Random, k: str) -> str:
+    """A person as a human would write them: full name, first name, alias, initial form, or a typo."""
+    full = name_of(k)
+    first, last = full.split()
+    r = rng.random()
+    if r < .35:
+        return full
+    if r < .6:
+        return first
+    if r < .8:
+        return rng.choice(PEOPLE[k][4])
+    if r < .9:
+        return f"{first[0]}. {last}"
+    return typo(rng, full)
+
+
+def fdate(rng: random.Random, iso: str) -> str:
+    y, m, d = (int(x) for x in iso.split("-"))
+    return rng.choice([f"{d} {MONTHS[m - 1]}", f"{MONTHS[m - 1]} {d}", f"{d} {MONTHS[m - 1][:3]} {y}", iso])
+
+
+def gen_docs_messy(out: Path, rng: random.Random) -> dict:
+    docs = out / "docs"
+    truth_docs: dict[str, dict] = {}
+    decision_doc: dict[str, str] = {}
+    task_list = []
+    M = lambda k: mention(rng, k)  # noqa: E731
+    dec = {d[0]: d for d in DECISIONS}
+
+    def commit_sentence(cid: str) -> str:
+        _, _, _, due, owner, status = CM[cid]
+        t = MESSY_COMMIT[cid].format(o=M(owner), d=fdate(rng, due))
+        return t + (" That one is already done." if status == "done" else "")
+
+    rows = [["Full Name", "Work Email", "Department", "Title", "Line Manager"]]
+    for k, (n, team, role, mgr, _) in PEOPLE.items():
+        rows.append([n, email_of(k), team, role, name_of(mgr) if mgr else ""])
+    docs.mkdir(parents=True, exist_ok=True)
+    with open(docs / "roster.csv", "w", newline="") as f:
+        csv.writer(f).writerows(rows)
+    truth_docs["roster.csv"] = {"kind": "roster"}
+
+    for (date, slug, title, project, client, att, notes, decs, actions, cms) in MEETINGS:
+        rel = f"meetings/{date}-{slug}.md"
+        L = [f"# {title.lower().capitalize()} ({fdate(rng, date)})", "",
+             "Notes from the call" + (f" about {project}" if project else "") + (f" with {client}" if client else "")
+             + f". Present: {', '.join(M(k) for k in att)}.", "", notes, ""]
+        for d in decs:
+            L += [MESSY_DEC[d].format(o=M(dec[d][5])), ""]
+            decision_doc.setdefault(d, rel)
+        if actions:
+            L.append("Follow ups:")
+            for who, what, due in actions:
+                done = " (already done)" if due < TODAY else ""
+                L.append(f"- {M(who)} will {what}, by {fdate(rng, due)}{done}")
+                task_list.append({"title": f"{what}", "assignee": email_of(who), "due": due,
+                                  "status": "done" if due < TODAY else "open", "project": project, "doc": rel})
+            L.append("")
+        for c in cms:
+            L.append(commit_sentence(c))
+        write(docs / rel, "\n".join(L) + "\n")
+        truth_docs[rel] = {"kind": "meeting"}
+
+    for proj, (client, _, lead, deps, start) in PROJECTS.items():
+        slug = proj.lower().replace(" ", "-")
+        am = CLIENTS[client]
+        L = [f"SOW - {proj}", "",
+             f"This is the working agreement between Northwind Studio and {client} for the {proj} project, starting "
+             f"{fdate(rng, start)}. {M(am)} is the account manager on our side and {M(lead)} leads the engagement."]
+        if deps:
+            L.append(f"This work builds on {', '.join(deps)}, which has to land first.")
+        L.append("")
+        L.append("What we are delivering: " + "; ".join(
+            f"{what} due {fdate(rng, due)} ({M(owner)} owns it)" for what, due, owner in DELIVERABLES[proj]) + ".")
+        L += ["", f"Signed for Northwind by {M('maria')}.", ""]
+        write(docs / f"sows/{slug}.txt", "\n".join(L))
+        truth_docs[f"sows/{slug}.txt"] = {"kind": "sow"}
+    for client, am in CLIENTS.items():
+        contact, cmail = CONTACTS[client]
+        slug = client.lower().replace(" ", "-")
+        L = [f"Quick note on {client}", "",
+             f"{M(am)} looks after {client} day to day. Their contact is {contact} ({cmail}). "
+             f"Payment is net 30 and either side can terminate with 60 days notice. If something goes wrong, "
+             f"escalate to {M('priya')}.", ""]
+        write(docs / f"clients/{slug}.txt", "\n".join(L))
+        truth_docs[f"clients/{slug}.txt"] = {"kind": "client_brief"}
+
+    for i, (date, frm, to, cc, subj, body, cms) in enumerate(EMAILS, 1):
+        def addr(x):
+            if x in PEOPLE:
+                alias = PEOPLE[x][4][-1] if "@" in PEOPLE[x][4][-1] else None
+                return f"{name_of(x)} <{alias or email_of(x)}>"
+            if x == "priya_alias":
+                return f"P. Shah <{PEOPLE['priya'][4][2]}>"
+            if x in CONTACTS:
+                return f"{CONTACTS[x][0]} <{CONTACTS[x][1]}>"
+        m = EmailMessage()
+        m["From"], m["To"], m["Subject"] = addr(frm), addr(to), subj
+        if cc:
+            m["Cc"] = ", ".join(addr(c) for c in cc)
+        d = datetime.fromisoformat(date).replace(hour=10, tzinfo=timezone.utc)
+        m["Date"] = format_datetime(d)
+        m["Message-ID"] = f"<{i:03d}@{DOMAIN}>"
+        text = "\n".join(body)
+        if cms:
+            text += "\n" + " ".join(commit_sentence(c) for c in cms) + "\n"
+        sender = name_of(frm) if frm in PEOPLE else CONTACTS[frm][0]
+        text += f"\nThanks,\n{sender.split()[0]}\n"
+        m.set_content(text, cte="7bit")
+        rel = f"emails/{date}-{i:02d}.eml"
+        write(docs / rel, m.as_string())
+        truth_docs[rel] = {"kind": "email"}
+
+    for name, msgs in (("eng", CHAT_ENG), ("accounts", CHAT_ACC)):
+        data = [{"from": f, "ts": ts, "text": t} for ts, f, t in msgs]
+        write(docs / f"chat/{name}-channel.json", json.dumps(data, indent=2))
+        truth_docs[f"chat/{name}-channel.json"] = {"kind": "chat"}
+
+    for date, slug, title, proj, owner, path, cause, fix in POSTMORTEMS:
+        L = [f"Post-incident notes, {fdate(rng, date)}", "",
+             f"{title}. This hit {proj} and the problem was in {path}, which {M(owner)} looked into.",
+             f"What happened: {cause} What we did about it: {fix}",
+             f"{M('tomas')} and {M('priya')} read through it afterwards.", ""]
+        write(docs / f"postmortems/{date}-{slug}.md", "\n".join(L))
+        truth_docs[f"postmortems/{date}-{slug}.md"] = {"kind": "postmortem", "component": path}
+
+    L = ["# Decision log (informal)", "", "Things we settled, newest last.", ""]
+    for d in DECISIONS:
+        extra = " This one replaces the Hydrogen choice from June." if d[0] == "D9" else ""
+        L.append(f"- {fdate(rng, d[1])}: {MESSY_DEC[d[0]].format(o=M(d[5]))}{extra}")
+    write(docs / "decision_log.md", "\n".join(L) + "\n")
+    truth_docs["decision_log.md"] = {"kind": "decision_log"}
+    return {"docs": truth_docs, "decision_doc": decision_doc, "tasks": task_list}
+
+
+def generate(out_dir: str | Path, messy: bool = False) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(SEED)
+    rng = random.Random(SEED + (1 if messy else 0))
     shutil.rmtree(out / "docs", ignore_errors=True)
-    g = gen_docs(out, rng)
+    g = (gen_docs_messy if messy else gen_docs)(out, rng)
     counts = build_repo(out / "repo")
 
     imports = {p: [i for i in imps] for p, (imps, _) in REPO.items() if imps}
@@ -532,6 +710,7 @@ def generate(out_dir: str | Path) -> dict:
     raj_clients = [c for c, am in CLIENTS.items() if am == "raj"]
     truth = {
         "company": "Northwind Studio",
+        "messy": messy,
         "today": TODAY,
         "teams": sorted({p[1] for p in PEOPLE.values()}),
         "people": [{"name": n, "email": email_of(k), "aliases": a, "team": t, "role": r,
@@ -571,9 +750,11 @@ def generate(out_dir: str | Path) -> dict:
 
 def main(argv: list[str] | None = None):
     argv = sys.argv[1:] if argv is None else argv
+    messy = "--messy" in argv
+    argv = [a for a in argv if a != "--messy"]
     if len(argv) != 1:
-        raise SystemExit("usage: python -m lattice.synth out_dir")
-    t = generate(argv[0])
+        raise SystemExit("usage: python -m lattice.synth out_dir [--messy]")
+    t = generate(argv[0], messy)
     print(f"Wrote {len(t['documents'])} docs, {len(t['repo']['files'])} source files to {argv[0]}")
 
 

@@ -57,3 +57,19 @@ def test_departure_star_and_contradiction(synth):
     dec = {x["id"]: x for x in truth["decisions"]}
     assert dec[older]["subject"] == dec[newer]["subject"] and dec[older]["date"] < dec[newer]["date"]
     assert any(len(p["aliases"]) >= 3 for p in truth["people"])
+
+
+def test_messy_mode_is_prose_with_same_truth(tmp_path):
+    import re
+    clean, messy = tmp_path / "c", tmp_path / "m"
+    tc, tm = generate(clean), generate(messy, messy=True)
+    assert tm["messy"] and not tc["messy"]
+    assert tc["decisions"] == tm["decisions"] and tc["commitments"] == tm["commitments"]   # same world, same truth
+    assert len(tm["documents"]) == len(tc["documents"])
+    text = "\n".join(p.read_text() for p in (messy / "docs").rglob("*.md"))
+    assert not re.search(r"^(Decision|Subject|Rationale|Owner|Commitment): ", text, re.M)
+    assert "We agreed to move to Next.js" in text
+    assert (messy / "docs/roster.csv").read_text().startswith("Full Name,")
+    again = tmp_path / "m2"
+    generate(again, messy=True)
+    assert (messy / "docs/decision_log.md").read_text() == (again / "docs/decision_log.md").read_text()

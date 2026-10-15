@@ -225,29 +225,45 @@ Tools: `who_knows`, `why_decided`, `impact_of`, `departure_impact`, `open_commit
 
 ## Evals
 
-`uv run lattice evals` ingests the synthetic agency into a scratch graph and scores extraction and the tools against `ground_truth.json`: entity precision and recall, edge precision and recall, top-1 and top-3 for `who_knows`, departure coverage, and whether the planted contradiction is found with no false alerts. Current output with the fake provider:
+`uv run lattice evals` ingests the synthetic agency into scratch graphs and scores extraction and the tools against `ground_truth.json`: entity precision and recall, edge precision and recall, top-1 and top-3 for `who_knows`, departure coverage, and whether the planted contradiction is found with no false alerts.
+
+It scores **two corpora generated from the same ground truth**:
+
+- **clean**: labelled formats (`Decision:`, `Owner:`, `Commitment: ... by ...`). The fake provider's regexes were written against exactly these, so its scores here are close to circular and only show that the pipeline, resolution, graph and tools agree with each other.
+- **messy** (`uv run python -m lattice.synth data/northwind_messy --messy`): the same facts rewritten as prose with no labels ("We agreed to move to Next.js and drop Hydrogen because..."), mixed date formats, first-name-only and initial forms, aliases, typos in names, and a differently headed roster. Decisions and commitments are paraphrased, so on this corpus they are matched to the truth by token overlap rather than exact text, otherwise any extractor that rephrases would be punished unfairly.
+
+Output with the fake provider (`uv run lattice evals`, P = precision, R = recall):
 
 ```
-ENTITIES        precision  recall
-  people             1.00    1.00
-  clients            1.00    1.00
-  projects           1.00    1.00
-  decisions          1.00    1.00
-  commitments        1.00    1.00
-EDGES           precision  recall
-  AUTHORED           1.00    0.94
-  (ACCOUNT_FOR, MEMBER_OF, RESPONSIBLE all 1.00 / 1.00)
-TOOLS               top-1   top-3
-  who_knows_files    1.00    1.00
-  who_knows_clients  1.00    1.00
-  contradiction_found 1.00   (0 false alerts)
+provider: fake
+                              clean P     R   messy P     R
+ENTITIES
+  people                         1.00  1.00      0.75  0.64
+  clients                        1.00  1.00      0.00  0.00
+  projects                       1.00  1.00      0.00  0.00
+  decisions                      1.00  1.00      0.00  0.00
+  commitments                    1.00  1.00      0.00  0.00
+EDGES
+  ACCOUNT_FOR                    1.00  1.00      0.00  0.00
+  AUTHORED                       1.00  0.94      0.84  0.79
+  MEMBER_OF                      1.00  1.00      0.00  0.00
+  RESPONSIBLE                    1.00  1.00      0.00  0.00
+TOOLS                           clean           messy
+  who_knows_files top-1          1.00            0.86
+  who_knows_files top-3          1.00            0.86
+  who_knows_clients top-1        1.00            0.00
+  who_knows_clients top-3        1.00            0.00
+  departure_coverage             1.00            0.33
+  contradiction_found            1.00            0.00   (false alerts: 0 clean, 0 messy)
 ```
 
-Read these as a check that the pipeline, resolution, graph and tools agree with each other, not as a measure of real-world extraction quality (see the next section).
+The fake provider drops to near zero on the messy corpus, as it should: it can only read the labelled formats. Only the git-derived facts (authorship, CODEOWNERS) survive, because they do not depend on prose. That gap is what a real extractor has to close.
+
+**Gemini numbers are not in this table.** They need a key: `export GEMINI_API_KEY=...` (or put it in `.env`), then run `LATTICE_LLM=gemini uv run lattice evals` (or `uv run lattice --provider gemini evals`). We have not published Gemini scores because they have not been run for this README, so treat any claim that Gemini handles the messy corpus as unmeasured until you run it.
 
 ## Honest note on the LLM
 
-The default `fake` provider is **rule-based and written against the synthetic Northwind data**. It exists so the demo, the tests and the evals are deterministic and free, and its perfect scores say little about messy real documents. Real extraction, answer wording and playbook briefings use **Gemini** (`LATTICE_LLM=gemini`). We have not benchmarked Gemini extraction at scale; expect imperfect entity resolution on real corpora, which is why ambiguous merges and low-confidence relations are reported at the end of every ingest instead of being hidden.
+The default `fake` provider is **rule-based and written against the synthetic Northwind data**. It exists so the demo, the tests and the evals are deterministic and free, and its perfect scores on the clean corpus say little about messy real documents (see the clean vs messy table above). Real extraction, answer wording and playbook briefings use **Gemini** (`LATTICE_LLM=gemini`). We have not benchmarked Gemini extraction at scale; expect imperfect entity resolution on real corpora, which is why ambiguous merges and low-confidence relations are reported at the end of every ingest instead of being hidden.
 
 Also worth knowing: the local-folder ingest option in the UI reads any path the server process can read, so run `lattice serve` on localhost only (the default).
 

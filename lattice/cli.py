@@ -13,6 +13,7 @@ def main(argv: list[str] | None = None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("synth", help="generate the synthetic Northwind agency")
     s.add_argument("out")
+    s.add_argument("--messy", action="store_true", help="paraphrased prose documents instead of labelled formats")
     s = sub.add_parser("ingest", help="ingest a folder (docs and git repos) into an org graph")
     s.add_argument("org")
     s.add_argument("path")
@@ -27,6 +28,9 @@ def main(argv: list[str] | None = None):
     s = sub.add_parser("evals", help="score the graph and tools against the synthetic ground truth")
     s.add_argument("--org", default="evals")
     s.add_argument("--data", default="data/northwind")
+    s.add_argument("--messy-data", default="data/northwind_messy")
+    s.add_argument("--mode", choices=["clean", "messy", "both"], default="both")
+    s.add_argument("--reuse", action="store_true")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("serve", help="run the web UI")
     s.add_argument("--host", default="127.0.0.1")
@@ -35,7 +39,7 @@ def main(argv: list[str] | None = None):
 
     if a.cmd == "synth":
         from . import synth
-        t = synth.generate(a.out)
+        t = synth.generate(a.out, messy=a.messy)
         print(f"Wrote {len(t['documents'])} docs, {len(t['repo']['files'])} source files to {a.out}")
     elif a.cmd == "ingest":
         from .ingest import ingest_folder
@@ -74,9 +78,9 @@ def main(argv: list[str] | None = None):
         serve(a.host, a.port, a.provider)
     elif a.cmd == "evals":
         from . import evals
-        m = evals.run(a.org, a.data, get_provider(a.provider))
-        print(json.dumps(m, indent=2) if a.json else evals.format_table(m))
-
+        argv = ["--org", a.org, "--data", a.data, "--messy-data", a.messy_data, "--mode", a.mode]
+        argv += (["--reuse"] if a.reuse else []) + (["--json"] if a.json else [])
+        evals.main(argv + (["--provider", a.provider] if a.provider else []))
 
 if __name__ == "__main__":
     main()

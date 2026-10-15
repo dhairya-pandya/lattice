@@ -1,4 +1,4 @@
-.PHONY: up down test synth ingest serve evals
+.PHONY: up down test synth synth-messy ingest serve evals
 
 # `docker compose` if the plugin exists, else start or create the container by hand.
 up:
@@ -11,6 +11,8 @@ test:
 	uv run pytest -q
 synth:
 	uv run python -m lattice.synth data/northwind
+synth-messy:
+	uv run python -m lattice.synth data/northwind_messy --messy
 ingest:
 	uv run lattice ingest northwind data/northwind
 serve:
