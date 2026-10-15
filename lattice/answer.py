@@ -64,9 +64,15 @@ def _ev_phrase(rel: str, rows: list[dict], c: Cites, person: str = "") -> str:
         what = _join(names, 2)
         return f"author of {what} ({_plural(n, 'commit')}){cite}"
     if rel == "RESPONSIBLE":
+        open_rows = [r for r in rows if r.get("open", True)]
+        done = len(rows) - len(open_rows)
+        names = [r["target"] for r in open_rows]
+        tail = f", {done} already done" if done and names else ""
+        if not names:
+            return f"delivered {_plural(done, 'commitment')}{cite}"
         if len(names) > 2:
-            return f"responsible for {_plural(len(names), 'commitment')} (e.g. {names[0]}){cite}"
-        return f"responsible for {_join(names)}{cite}"
+            return f"responsible for {_plural(len(names), 'open commitment')} (e.g. {names[0]}){tail}{cite}"
+        return f"responsible for {_join(names)}{tail}{cite}"
     if rel == "DECIDED":
         return f"decided “{_join(names, 2)}”{cite}"
     if rel == "ASSIGNED":

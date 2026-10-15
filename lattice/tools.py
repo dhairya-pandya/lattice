@@ -81,18 +81,20 @@ class Tools:
              f"AND any(term IN $terms WHERE toLower({NAME.format(v='t')}) CONTAINS term) "
              f"MATCH (p:Person)-[r:{rels}]->(t) "
              f"RETURN p.key, p.name, type(r), coalesce(r.commits, 1), labels(t)[0], t.key, {NAME.format(v='t')}, "
-             f"r.source, r.quote")
+             f"r.source, r.quote, t.status")
         rows = self._run(log, q, terms=[t] if t else [])
         if not rows and len(words) > 1:
             rows = self._run(log, q, terms=words)
         people: dict[str, dict] = {}
         paths = []
-        for pk, pn, rel, w, tl, tk, tn, src, quote in rows:
+        for pk, pn, rel, w, tl, tk, tn, src, quote, status in rows:
             e = people.setdefault(pk, {"person": pn, "key": pk, "score": 0, "evidence": []})
             e["score"] += WHO_WEIGHTS[rel] * (w if rel == "AUTHORED" else 1)
             ev = {"rel": rel, "target": tn, "label": tl}
             if rel == "AUTHORED":
                 ev["commits"] = w
+            if rel == "RESPONSIBLE":
+                ev["open"] = status == "open"
             if src:
                 ev.update(doc=src, quote=quote or "")
             e["evidence"].append(ev)
