@@ -364,7 +364,7 @@ def create_app(provider: str | None = None) -> FastAPI:
     def ui_depart(request: Request, org: str, name: str = Form("")):
         act = agent(org).departure(name)
         if act is None:
-            return HTMLResponse(f'<p class="err">No person matches “{name}”. Pick someone from the list.</p>')
+            return HTMLResponse(f'<p class="err">No person matches “{escape(name)}”. Pick someone from the list.</p>')
         return page(request, "_depart.html", act=act)
 
     @app.post("/ui/orgs/{org}/pr", response_class=HTMLResponse)
@@ -383,7 +383,7 @@ def create_app(provider: str | None = None) -> FastAPI:
         try:
             jid = start_ingest(org, files, path)
         except HTTPException as e:
-            return HTMLResponse(f'<p class="err">{e.detail}</p>')
+            return HTMLResponse(f'<p class="err">{escape(e.detail)}</p>')
         return page(request, "_job.html", job=jobs.jobs[jid], org=slugify(org))
 
     @app.get("/ui/orgs/{org}/jobs/{jid}", response_class=HTMLResponse)
@@ -397,7 +397,7 @@ def create_app(provider: str | None = None) -> FastAPI:
     @app.exception_handler(HTTPException)
     async def http_err(request: Request, exc: HTTPException):
         if request.url.path.startswith("/ui/") and request.headers.get("HX-Request"):
-            return HTMLResponse(f'<p class="err">{exc.detail}</p>')
+            return HTMLResponse(f'<p class="err">{escape(exc.detail)}</p>')
         return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
     return app

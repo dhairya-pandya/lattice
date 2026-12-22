@@ -2,16 +2,13 @@
 
 **A company brain on FalkorDB.** Upload your documents, chats and repos. Lattice builds a typed, sourced knowledge graph of your organisation, serves it to any agent over MCP, and runs its own agent that answers questions and acts on what the graph shows.
 
-Built for GraphHacks 2026 (FalkorDB x WeMakeDevs). Tracks entered:
-
-- **01 Agents That Act on Connected Data**: the agent does not just answer. It writes handoff plans, contradiction alerts and PR reviews back into the graph as `Action` nodes.
-- **03 Company Brain**: one graph per organisation, built from the files a company already has, with every fact traceable to a quote.
+Built for GraphHacks 2026 (FalkorDB x WeMakeDevs). The agent does more than answer: it writes handoff plans, contradiction alerts and PR reviews back into the graph as `Action` nodes. Each organisation gets its own graph, and extracted facts carry the quote they came from.
 
 ## The problem
 
-According to the Stack Overflow 2026 survey, **75% of developers spend 5+ hours a week searching for information**, and **61% say the context they need lives in people's heads**. Coding agents make it worse: they edit files whose owners, dependents and past decisions they cannot see. Non-engineering teams have the same gap with clients, commitments and decisions.
+The context a team needs is spread across documents, chats and repositories, and much of it lives in people's heads. Coding agents feel this too: they edit files whose owners, dependents and past decisions they cannot see.
 
-Vector search over documents does not close it. The questions that matter are about relationships: *who owns this, what depends on it, what breaks if she leaves, which decision replaced that one.* Those are graph traversals.
+Vector search over documents does not close the gap. The questions that matter are about relationships: *who owns this, what depends on it, what breaks if she leaves, which decision replaced that one.* Those are graph traversals.
 
 ## What it does
 
@@ -155,6 +152,7 @@ Remove FalkorDB and nothing works.
 Requirements: Docker, Python 3.12+, [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/dhairya-pandya/lattice.git && cd lattice
 docker run -d --name lattice-falkordb -p 6379:6379 -p 3000:3000 falkordb/falkordb:latest
 # or: make up   (uses docker compose if installed, otherwise starts or creates the container)
 
@@ -203,7 +201,7 @@ Claude Code (`.mcp.json`) or Cursor (`.cursor/mcp.json`):
   "mcpServers": {
     "lattice": {
       "command": "uv",
-      "args": ["--directory", "/path/to/GraphHacks", "run", "lattice-mcp", "--org", "northwind"],
+      "args": ["--directory", "/path/to/lattice", "run", "lattice-mcp", "--org", "northwind"],
       "env": { "FALKORDB_URL": "redis://localhost:6379" }
     }
   }
@@ -213,18 +211,6 @@ Claude Code (`.mcp.json`) or Cursor (`.cursor/mcp.json`):
 If `lattice-mcp` is on your `PATH` (for example after `uv tool install .`), use `"command": "lattice-mcp", "args": ["--org", "northwind"]`.
 
 Tools: `who_knows`, `why_decided`, `impact_of`, `departure_impact`, `open_commitments`, `trace_path`, `key_people`, `search`, `pr_blast_radius`, `ask`, `list_actions`. Each returns `{results, paths, cypher}` so the agent can cite the path and show the query.
-
-## Demo script (3 minutes)
-
-Setup: FalkorDB running, `uv run lattice ingest northwind data/northwind`, `uv run lattice serve`, UI open on the Northwind org.
-
-1. **The problem (20s).** 75% of developers lose 5+ hours a week looking for context, and 61% say it lives in people's heads. Coding agents make it worse.
-2. **Build the brain (25s).** Show the Northwind folder: docs, chats, emails, a git repo. Point at the stats strip and the graph, then click a person to show the quotes behind each edge.
-3. **Ask (40s).** In the **Ask** tab: "Who knows the most about the Acme client?" The answer is cited: each claim carries a document and quote, or the git history behind it. Open **Tools used and Cypher** to show the exact queries that ran. Toggle **Focus answer** and the graph fades everything except the returned paths.
-4. **What if Raj leaves? (40s).** Open the **What if…** tab, pick Raj Patel, and click **Plan the handoff**. The headline is the bus factor: how many clients, files and open commitments he orphans. Below it the handoff table lists each item, why it is at risk, and a suggested new owner with the evidence path. Empty `__init__.py` files are ignored.
-5. **PR check (15s).** In the **PR check** tab paste `northwind/auth.py`. See the dependents, codeowners, suggested reviewers and related decisions before anyone merges.
-6. **Actions feed (10s).** Open the **Actions** tab: the contradiction raised at ingest, plus the handoff plan and PR review just generated, all stored as `Action` nodes.
-7. **The MCP moment (30s).** Switch to Claude Code (or Cursor) with the MCP config above, which runs `lattice-mcp --org northwind`. Ask it: "what breaks if I change northwind/loyalty/points.py?" It calls `impact_of` against the same graph, and answers with the dependents, owners and any decisions tied to the file, citing the same paths the UI shows. The agent is now grounded in the company brain, not guessing from the files it can see.
 
 ## Evals
 
@@ -287,7 +273,7 @@ tests/
 
 ## AI assistance disclosure
 
-AI coding assistants (Claude Code) were used during the development of this project, in line with the hackathon rules: for planning, writing code and tests, debugging and drafting this README. The design decisions were reviewed by the author, and the test suite and evals were run against the real FalkorDB.
+AI coding assistants (Claude Code) were used for planning, writing code and tests, debugging and drafting this README.
 
 ## License
 

@@ -2,10 +2,14 @@
 name = "lattice"
 version = "0.1.0"
 description = "Company brain on FalkorDB"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Dhairya Pandya" }]
 requires-python = ">=3.12"
 dependencies = [
   "falkordb", "pydantic", "fastapi", "uvicorn", "jinja2", "python-multipart",
-  "mcp", "google-genai", "pypdf", "python-docx", "python-dotenv", "rapidfuzz",
+  "mcp", "google-genai", "pypdf", "python-docx", "python-dotenv", "rapidfuzz", "markupsafe",
 ]
 
 [dependency-groups]
